@@ -32,6 +32,7 @@ for title, (profile, _) in sorted(profiles.items(), key=lambda entry: -entry[1][
                     if marker and value and marker.get_text(strip=True) == label:
                         names = [n.strip() for n in value.get_text(" ", strip=True).split(",") if n.strip()]
                         break
+            names = [name for name in names if any(c.isalnum() for c in name)]
             if names:
                 facts.setdefault(field, names)
         for line in page.select("main .v"):
