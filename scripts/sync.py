@@ -219,10 +219,9 @@ def build(records, status, current, now):
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
             games.append(g)
         summaries.append({**record, "games": games})
-    for scope in sorted({s["scope"] for s in summaries}):
-        games = [g for s in summaries if s["scope"] == scope for g in s["games"]]
-        rank(games, lambda g: g["wins"], "historic")
-        rank(games, lambda g: Fraction(g["wins"], g["total"]), "historicRate")
+    games = [game for season in summaries for game in season["games"]]
+    rank(games, lambda game: game["wins"], "historic")
+    rank(games, lambda game: Fraction(game["wins"], game["total"]), "historicRate")
     if status or not (DATA / "index.json").exists():
         write(DATA / "index.json", {"current": current, "status": public_status(status), "attempt": now,
                                     "seasons": summaries, "bilibili": metadata.get("_bilibili", "")})

@@ -14,6 +14,7 @@ const words = {
  gameTrend:['赛季获奖趋势','賽季獲獎趨勢','Season award trend'],
  timeline:['最近同步动态','最近同步活動','Recent changes'],
  initial:['首次收录','首次收錄','Initial import'],added:['新增奖项记录','新增獎項紀錄','New award records'],
+ historyList:['历史榜单','歷史榜單','All-time rankings'],
  historical:['历史名次','歷史名次','All-time rank'],published:['年度榜单','年度榜單','Season rankings'],
  back:['返回年度榜','返回年度榜','Back to season'],link:['原始链接','原始連結','Original link'],
  unknown:['来源链接缺失','來源連結缺失','Source link unavailable'],error:['数据暂时无法加载，请刷新重试。','資料暫時無法載入，請重新整理。','Data could not load. Refresh to try again.'],
@@ -53,9 +54,14 @@ const scopeTools = (page, chosen) => '<div class="tabs">' + ['meta','era'].map(i
 }).join('') + '</div>';
 const heading = label => '<h1 class="page-title">' + t(label) + '</h1>';
 const meter = rate => '<div class="meter" aria-hidden="true"><i style="width:' + Math.max(0,Math.min(100,rate)) + '%"></i></div>';
-const image = (g, klass) => url(g.cover)
- ? '<img class="' + klass + '" ' + (klass === 'thumb' ? 'loading="lazy"' : 'fetchpriority="high"') + ' decoding="async" alt="" src="' + url(g.cover) + '">'
- : (klass === 'thumb' ? '<span class="thumb" aria-hidden="true"></span>' : '');
+const coverInitials = g => Array.from(name(g).trim()).slice(0, 2).join('').toUpperCase();
+const placeholder = initials => '<span class="thumb cover-fallback" aria-hidden="true">' + html(initials) + '</span>';
+const image = (g, klass) => {
+ const thumbnail = klass === 'thumb';
+ if (!url(g.cover)) return thumbnail ? placeholder(coverInitials(g)) : '';
+ return '<img class="' + klass + '" ' + (thumbnail ? 'loading="lazy"' : 'fetchpriority="high"') +
+  ' data-initials="' + html(coverInitials(g)) + '" decoding="async" alt="" src="' + url(g.cover) + '">';
+};
 const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span>';
 const metricSet = g => '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('total',g.total) + '</div>';
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
@@ -92,7 +98,7 @@ function match(g, query) {
 function list(games, mode = 'year') {
  const rateRank = mode === 'rate';
  const field = mode === 'year' ? 'rank' : rateRank ? 'historicRate' : 'historic';
- return '<div class="section-head"><h2>' + t('published') + ' <span class="muted">/ ' + games.length +
+ return '<div class="section-head"><h2>' + t(mode === 'year' ? 'published' : 'historyList') + ' <span class="muted">/ ' + games.length +
  '</span></h2><div class="tools"><input type="search" id="search" placeholder="' + t('search') + '" aria-label="' + t('search') +
  '"><select id="sort" aria-label="' + t('rank') + '"><option value="rank">' + t('rank') + '</option><option value="count">' +
  t('count') + '</option><option value="rate">' + t('rate') + '</option><option value="name">A–Z</option></select><button id="share">' +
@@ -181,10 +187,12 @@ function showYear(year) {
   showChanges(season);
  }
 }
-function historicalRankings(scope, mode) {
- const games = all().filter(g => g.scope === scope);
- el('main').innerHTML = heading('history') + scopeTools('history',scope) + '<div class="tabs">' +
- ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('history',scope,m) + '">' + t(m) + '</a>').join('') +
+function historicalRankings(mode) {
+ const games = all();
+ const years = db.seasons.map(s => s.year);
+ el('main').innerHTML = '<h1 class="page-title">' + t('history') + ' <span class="year-span">' +
+ Math.min(...years) + '–' + Math.max(...years) + '</span></h1><div class="tabs">' +
+ ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('history',m) + '">' + t(m) + '</a>').join('') +
  '</div>' + list(games,mode);
  wireList(games);
 }
@@ -320,7 +328,7 @@ function render() {
  const scope = first === 'era' ? 'era' : 'meta';
  const mode = second === 'rate' ? 'rate' : 'count';
  if (page === 'game') gameDetail(first, Number(second), third, version);
- else if (page === 'history') historicalRankings(scope,mode);
+ else if (page === 'history') historicalRankings(first === 'rate' ? 'rate' : mode);
  else if (page === 'champions') champions(first === 'rate' ? first : mode);
  else if (page === 'studio' || page === 'publisher') organizations(page,scope);
  else if (page === 'compare') compare();
@@ -329,8 +337,14 @@ function render() {
   if (page === 'year' && second) window.history.replaceState(null,'',routeLink('year',Number(first) || db.current));
   showYear(Number(first) || db.current);
  }
- el('main').querySelectorAll('img').forEach(img => img.addEventListener('error', () => { img.remove(); }, {once:true}));
+
 }
+el('main').addEventListener('error', event => {
+ const img = event.target;
+ if (!(img instanceof HTMLImageElement)) return;
+ if (img.classList.contains('thumb')) img.outerHTML = placeholder(img.dataset.initials);
+ else img.remove();
+}, true);
 el('language').value = lang;
 el('language').onchange = event => {
  lang = Number(event.target.value);

@@ -1,5 +1,6 @@
 """Validate published award evidence and all calculated rows."""
 import math
+from fractions import Fraction
 
 from sync import DATA, ROOT, rank, read, validate
 read(ROOT / "metadata.json", {})
@@ -27,6 +28,11 @@ for summary in index["seasons"]:
         assert all(row["outlet"] for row in evidence["awards"])
 assert {f"meta-{year}" for year in range(2014, 2025)} | {"era-2025", "era-2026"} <= keys
 assert not keys.intersection({"meta-2025", "meta-2026"})
+all_games = [game for season in index["seasons"] for game in season["games"]]
+rank(all_games, lambda g: g["wins"], "expected_count")
+rank(all_games, lambda g: Fraction(g["wins"], g["total"]), "expected_rate")
+assert all(g["historic"] == g["expected_count"] and g["historicRate"] == g["expected_rate"]
+           for g in all_games), "Historical ranking must cover every season"
 print(f"Verified {len(keys)} source-year records")
 
 
