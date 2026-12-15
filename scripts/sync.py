@@ -29,7 +29,7 @@ session.headers["User-Agent"] = AGENT
 robots = {}
 
 
-def fetch(url):
+def fetch_response(url):
     parts = urlsplit(url)
     origin = f"{parts.scheme}://{parts.netloc}"
     if origin not in robots:
@@ -46,7 +46,11 @@ def fetch(url):
     response.raise_for_status()
     if response.status_code != 200:
         raise ValueError(f"Unexpected HTTP {response.status_code}: {url}")
-    return BeautifulSoup(response.content, "html.parser")
+    return response
+
+
+def fetch(url):
+    return BeautifulSoup(fetch_response(url).content, "html.parser")
 
 
 def read(path, default):
@@ -234,7 +238,7 @@ def main():
     status = {}
     tasks = [("era", current)]
     if args.bootstrap:
-        tasks = [("meta", y) for y in range(2014, 2027)] + [("era", 2025)] + tasks
+        tasks = [("meta", y) for y in range(2014, 2027)] + [("era", year) for year in THREADS] + tasks
     if not args.build_only:
         for scope, year in dict.fromkeys(tasks):
             code = f"{scope}-{year}"

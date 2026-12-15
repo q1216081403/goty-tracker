@@ -7,6 +7,7 @@
 ```powershell
 python -m pip install -r requirements.txt
 python scripts/check.py
+python -m unittest discover -s scripts
 python -m http.server 8765 --bind 127.0.0.1 --directory site
 ```
 
@@ -22,7 +23,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory site
 
 ## 维护
 
-- GitHub Actions 每小时第 25 和 55 分钟尝试同步，平台排队可能造成延迟。Actions 中可手动运行 **Sync and publish**。GitHub Pages 的来源设置为 **GitHub Actions**。
+- GitHub Actions 每小时第 8 和 38 分钟尝试同步，平台排队可能造成延迟。Actions 中可手动运行 **Sync and publish**。GitHub Pages 的来源设置为 **GitHub Actions**。
 - `python scripts/sync.py` 更新 UTC 当前年份，并在上半年继续跟踪上一季，`--year 2026` 可以指定年份。首次重建用 `--bootstrap`，历史年份已有缓存时直接复用。
 - 逐条 JSON 保存在 `site/data/seasons/`。变更记录位于 `site/data/changes.json`，版本快照位于 `snapshots/`。HTTP、解析、条目异常或总数下降时保留上一次有效数据，并发布同步失败状态。确认上游确有删改后，维护者可移走相应缓存再运行采集。
 - 年份由系统时间计算。新季会尝试从 ResetEra 游戏版面识别年度主帖。若改名或尚未发布，将显示等待/异常状态。已知主帖可在 `scripts/sync.py` 的 `THREADS` 配置。

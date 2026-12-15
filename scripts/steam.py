@@ -1,10 +1,9 @@
 """Enrich exact title matches with imagery and names from Steam's storefront."""
-import json
 import sys
 import time
 from urllib.parse import urlencode
 
-from sync import DATA, ROOT, fetch, key, read, write
+from sync import DATA, ROOT, fetch_response, key, read, write
 
 path = ROOT / "steam.json"
 metadata = read(path, {})
@@ -17,8 +16,8 @@ for s in read(DATA / "index.json", {})["seasons"]:
 
 def search(title, language):
     query = urlencode({"term": title, "l": language, "cc": "US"})
-    blob = fetch("https://store.steampowered.com/api/storesearch/?" + query)
-    return json.loads(blob.get_text()).get("items", [])
+    response = fetch_response("https://store.steampowered.com/api/storesearch/?" + query)
+    return response.json().get("items", [])
 
 def similar(value):
     return key(value.replace("™", "").replace("®", ""))

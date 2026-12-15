@@ -1,11 +1,10 @@
 """Match Wikipedia game pages to CC0 Wikidata labels and release facts."""
-import json
 import re
 import sys
 import time
 from urllib.parse import quote
 
-from sync import DATA, ROOT, fetch, key, read, write
+from sync import DATA, ROOT, fetch, fetch_response, key, read, write
 
 path = ROOT / "wikidata.json"
 data = read(path, {})
@@ -30,7 +29,7 @@ for game in sorted(games.values(), key=lambda g: -g["wins"])[:limit]:
             continue
         entity = re.search(r"/(Q\d+)", entry["href"])[1]
         api = f"https://www.wikidata.org/wiki/Special:EntityData/{entity}.json"
-        item = json.loads(fetch(api).get_text())["entities"][entity]
+        item = fetch_response(api).json()["entities"][entity]
         claims = item.get("claims", {})
         years = [int(c["mainsnak"]["datavalue"]["value"]["time"][1:5])
                  for c in claims.get("P577", []) if c.get("rank") != "deprecated"
