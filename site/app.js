@@ -181,7 +181,7 @@ function showYear(year) {
   showChanges(season);
  }
 }
-function history(scope, mode) {
+function historicalRankings(scope, mode) {
  const games = all().filter(g => g.scope === scope);
  el('main').innerHTML = heading('history') + scopeTools('history',scope) + '<div class="tabs">' +
  ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('history',scope,m) + '">' + t(m) + '</a>').join('') +
@@ -320,7 +320,7 @@ function render() {
  const scope = first === 'era' ? 'era' : 'meta';
  const mode = second === 'rate' ? 'rate' : 'count';
  if (page === 'game') gameDetail(first, Number(second), third, version);
- else if (page === 'history') history(scope,mode);
+ else if (page === 'history') historicalRankings(scope,mode);
  else if (page === 'champions') champions(first === 'rate' ? first : mode);
  else if (page === 'studio' || page === 'publisher') organizations(page,scope);
  else if (page === 'compare') compare();
