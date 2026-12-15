@@ -1,0 +1,64 @@
+name: Sync and publish
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'PROGRESS.md'
+      - 'README.md'
+
+concurrency:
+  group: goty-pages
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    permissions:
+      contents: write
+    outputs:
+      state: ${{ steps.sync.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - id: sync
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: python scripts/sync.py
+      - run: python scripts/check.py
+      - name: Save last valid datasets, snapshots and sync status
+        if: github.event_name != 'push'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/data snapshots
+          if ! git diff --cached --quiet; then
+            git commit -m 'Sync GOTY award records'
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    needs: sync
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
+      - name: Report synchronization failure after publishing saved data
+        if: needs.sync.outputs.state == 'failure'
+        run: exit 1
