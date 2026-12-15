@@ -187,12 +187,16 @@ def season(scope, year, old, now):
 
 def build(records, status, current, now):
     metadata = read(ROOT / "metadata.json", {})
+    steam = read(ROOT / "steam.json", {})
     summaries = []
     for record in records:
         games = []
         for original in record["games"]:
             g = {k: v for k, v in original.items() if k != "awards"}
             info = metadata.get(g["id"], {})
+            for k, value in steam.get(g["id"], {}).items():
+                if value and not g.get(k):
+                    g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
             games.append(g)
@@ -260,4 +264,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
 

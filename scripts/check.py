@@ -1,7 +1,9 @@
 """Validate published award evidence and all calculated rows."""
 import math
 
-from sync import DATA, rank, read, validate
+from sync import DATA, ROOT, rank, read, validate
+read(ROOT / "metadata.json", {})
+read(ROOT / "steam.json", {})
 
 index = read(DATA / "index.json", {})
 assert index["seasons"], "No leaderboard data"
@@ -24,3 +26,4 @@ for summary in index["seasons"]:
         assert all(row["outlet"] for row in evidence["awards"])
 assert {f"meta-{year}" for year in range(2014, 2026)} | {"era-2025", "era-2026"} <= keys
 print(f"Verified {len(keys)} source-year records")
+
