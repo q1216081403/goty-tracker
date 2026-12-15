@@ -1,7 +1,7 @@
 name: Sync and publish
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '25,55 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -34,6 +34,7 @@ jobs:
         continue-on-error: true
         run: python scripts/sync.py
       - run: python scripts/check.py
+      - run: python -m unittest discover -s scripts
       - name: Save last valid datasets, snapshots and sync status
         if: github.event_name != 'push'
         run: |
@@ -62,3 +63,4 @@ jobs:
       - name: Report synchronization failure after publishing saved data
         if: needs.sync.outputs.state == 'failure'
         run: exit 1
+

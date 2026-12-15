@@ -16,7 +16,7 @@ for file in DATA.glob("seasons/meta-*.json"):
 limit = int(sys.argv[1]) if len(sys.argv) > 1 else len(profiles)
 failures = 0
 for title, (profile, _) in sorted(profiles.items(), key=lambda entry: -entry[1][1])[:limit]:
-    if metadata.get(title, {}).get("metadataSource"):
+    if all(metadata.get(title, {}).get(field) for field in ("metadataSource", "developers", "publishers")):
         continue
     try:
         page = fetch(META + profile)
@@ -24,6 +24,14 @@ for title, (profile, _) in sorted(profiles.items(), key=lambda entry: -entry[1][
         for field, path in (("developers", "developer"), ("publishers", "publisher")):
             names = list(dict.fromkeys(a.get_text(" ", strip=True) for a in
                                        page.select(f"main .v a[href^='/{path}/']")))
+            if not names:
+                label = "Developer" if field == "developers" else "Publisher"
+                for item in page.select("main li"):
+                    marker = item.select_one(":scope > .k")
+                    value = item.select_one(":scope > .v")
+                    if marker and value and marker.get_text(strip=True) == label:
+                        names = [n.strip() for n in value.get_text(" ", strip=True).split(",") if n.strip()]
+                        break
             if names:
                 facts.setdefault(field, names)
         for line in page.select("main .v"):
@@ -39,3 +47,4 @@ for title, (profile, _) in sorted(profiles.items(), key=lambda entry: -entry[1][
         if failures == 3:
             break
     time.sleep(0.65)
+

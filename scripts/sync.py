@@ -90,6 +90,13 @@ def parse_era(soup):
             continue
         developer = next(lines, "").split(" - ", 1)[0].strip("\u200b ")
         image = header.select_one(".bbImageWrapper[data-src]")
+        if image is None:
+            for sibling in header.next_siblings:
+                if sibling is block:
+                    break
+                if getattr(sibling, "attrs", {}).get("data-src") and "bbImageWrapper" in sibling.get("class", []):
+                    image = sibling
+                    break
         body = block.select_one(".bbCodeBlock-content")
         awards = []
         for link in body.select("a[href]"):
@@ -188,13 +195,15 @@ def season(scope, year, old, now):
 def build(records, status, current, now):
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
+    wikidata = read(ROOT / "wikidata.json", {})
     summaries = []
     for record in records:
         games = []
         for original in record["games"]:
             g = {k: v for k, v in original.items() if k != "awards"}
             info = metadata.get(g["id"], {})
-            for k, value in steam.get(g["id"], {}).items():
+            extras = {**wikidata.get(g["id"], {}), **steam.get(g["id"], {})}
+            for k, value in extras.items():
                 if value and not g.get(k):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
@@ -242,7 +251,8 @@ def main():
                     old_awards = {(g["id"], a["outlet"]) for g in old["games"] for a in g["awards"]} if old else set()
                     new_awards = {(g["id"], a["outlet"]) for g in record["games"] for a in g["awards"]}
                     log = read(DATA / "changes.json", [])
-                    log.insert(0, {"time": now, "scope": scope, "year": year, "initial": not old,
+                    log.insert(0, {"leaders": {g["id"]: g["wins"] for g in record["games"]},
+                                   "time": now, "scope": scope, "year": year, "initial": not old,
                                    "total": record["total"], "games": len(record["games"]),
                                    "added": list(map(list, sorted(new_awards - old_awards))) if old else [],
                                    "removed": list(map(list, sorted(old_awards - new_awards)))})
@@ -264,5 +274,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
 
 

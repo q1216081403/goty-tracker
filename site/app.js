@@ -20,6 +20,7 @@ const words = {
  '各來源涵蓋範圍不同。歷史榜與機構榜只計算所選來源，缺失欄位以 — 表示。',
  'Coverage varies by dataset. Historical and company rankings use the selected dataset. Missing fields are marked —.'],
  chart:['历年冠军趋势','歷年冠軍趨勢','Season leader trends'],
+ gameTrend:['赛季获奖趋势','賽季獲獎趨勢','Season award trend'],
  timeline:['最近同步动态','最近同步活動','Recent changes'],
  initial:['首次收录','首次收錄','Initial import'],added:['新增奖项记录','新增獎項紀錄','New award records'],
  historical:['历史名次','歷史名次','All-time rank'],published:['年度榜单','年度榜單','Season rankings'],
@@ -84,9 +85,10 @@ function status(s, year = s && s.year) {
  return '<div class="status"><strong class="' + (label === t('sync') ? '' : 'warn') + '">● ' + label +
  '</strong><span>' + t('updated') + ' · ' + html(time((state && state.success) || (s && s.updated))) + '</span></div>';
 }
-function hero(g) {
- return '<article class="hero">' + image(g,'hero-cover') + '<div class="hero-inner"><div class="eyebrow">🏆 ' + t('leader') +
- ' / ' + g.season + '</div><h2><a href="' + gameLink(g) + '">' + awardName(g) + '</a></h2>' +
+function hero(g, detail = false) {
+ const heading = detail ? awardName(g) : '<a href="' + gameLink(g) + '">' + awardName(g) + '</a>';
+ return '<article class="hero">' + image(g,'hero-cover') + '<div class="hero-inner"><div class="eyebrow">🏆 ' + t(detail ? 'game' : 'leader') +
+ ' / ' + g.season + '</div><h2>' + heading + '</h2>' +
  (name(g) !== g.title ? '<div class="sub">' + html(g.title) + '</div>' : '') + metricSet(g) + '</div></article>';
 }
 function match(g, query) {
@@ -259,10 +261,13 @@ async function gameDetail(scope, year, id, version) {
  }
  const facts = [['rank','#'+g.rank],['historical','#'+g.historic],['release',g.release],['studio',(g.developers || []).join(' · ')],
  ['publisher',(g.publishers || []).join(' · ')],['updated',time(g.updated)]];
- el('main').innerHTML = '<a href="' + routeLink('year',year,scope) + '">← ' + t('back') + '</a><div class="stack">' + hero(g).replace(t('leader'),t('game')) +
+ el('main').innerHTML = '<a href="' + routeLink('year',year,scope) + '">← ' + t('back') + '</a><div class="stack">' + hero(g,true) +
  '</div><dl class="detail-meta">' + facts.map(([label,value]) => '<div><dt>' + t(label) + '</dt><dd>' + html(value || '—') +
- '</dd></div>').join('') + '</dl>' + method(scope) + '<div class="section-head"><h2>' + t('sources') + '</h2><a href="' +
+ '</dd></div>').join('') + '</dl>' +
+ (url(g.metadataSource || g.store || g.wikidata) ? '<p class="notice"><a href="' + url(g.metadataSource || g.store || g.wikidata) + '">' + t('origin') + ' ↗</a></p>' : '') +
+ method(scope) + '<div id="game-trend"></div><div class="section-head"><h2>' + t('sources') + '</h2><a href="' +
  url(s.source) + '">' + scopeName(scope) + ' ↗</a></div><div class="panel" id="awards">' + t('pending') + '</div>';
+ showGameTrend(g, version);
  try {
   const detail = await loadSeason(s);
   if (version !== token) return;
@@ -290,6 +295,18 @@ async function sources(scope, year, version) {
   el('outlet').oninput = draw;
   draw();
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
+}
+async function showGameTrend(game, version) {
+ try {
+  const deltas = (await fetchData('changes.json')).filter(c => c.scope === game.scope && c.year === game.season);
+  if (version !== token) return;
+  const points = deltas.slice(0,12).reverse().map(c => ({time:c.time, total:c.total, wins:c.leaders && c.leaders[game.id]}))
+   .filter(c => typeof c.wins === 'number');
+  if (!points.length) points.push({ time:game.updated, total:game.total, wins:game.wins });
+  el('game-trend').innerHTML = '<div class="section-head"><h2>' + t('gameTrend') + '</h2></div><div class="panel">' +
+   points.map(c => '<div class="outlet"><span>' + html(time(c.time)) + '</span><span>' + c.wins + ' / ' + c.total +
+    ' · ' + percent(c.wins * 100 / c.total) + meter(c.wins * 100 / c.total) + '</span></div>').join('') + '</div>';
+ } catch (_) {}
 }
 async function showChanges(season) {
  const version = token;
