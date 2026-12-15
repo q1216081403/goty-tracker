@@ -25,7 +25,8 @@ for summary in index["seasons"]:
         assert game["rank"] == evidence["expected"]
         assert math.isclose(game["rate"], game["wins"] * 100 / total, abs_tol=0.000051)
         assert all(row["outlet"] for row in evidence["awards"])
-assert {f"meta-{year}" for year in range(2014, 2026)} | {"era-2025", "era-2026"} <= keys
+assert {f"meta-{year}" for year in range(2014, 2025)} | {"era-2025", "era-2026"} <= keys
+assert not keys.intersection({"meta-2025", "meta-2026"})
 print(f"Verified {len(keys)} source-year records")
 
 

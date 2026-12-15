@@ -10,21 +10,12 @@ const words = {
  pending:['等待数据','等待資料','Awaiting data'],stale:['同步延迟','同步延遲','Sync delayed'],
  updated:['最后成功同步','最後成功同步','Last successful sync'],empty:['没有匹配记录','沒有相符紀錄','No matching records'],
  origin:['统计来源','統計來源','Dataset'],release:['发售年份','發售年份','Release year'],
- methodEra:['ResetEra 主帖口径。分母采用公布的奖项总数。并列获奖分别计入游戏，因此占比之和可能超过 100%。',
- 'ResetEra 主帖口徑。分母採用公布的獎項總數。並列獲獎分別計入遊戲，因此占比總和可能超過 100%。',
- 'ResetEra thread methodology. Shares use the published award total. Tied winners each receive a win, so shares can exceed 100% in sum.'],
- methodMeta:['Meta Awards 档案口径。分母采用去除重复记录后可追溯的授奖条目数，早期资料可能只链接到汇编归档。',
- 'Meta Awards 檔案口徑。分母採用去除重複紀錄後可追溯的授獎條目數，早期資料可能只連到彙編檔案。',
- 'Meta Awards archive methodology. The denominator is the number of unique linked award records. Some early sources point to a compiled archive.'],
- boundaries:['各来源覆盖范围不同。历史榜和机构榜只计算所选来源，缺失字段以 — 表示。',
- '各來源涵蓋範圍不同。歷史榜與機構榜只計算所選來源，缺失欄位以 — 表示。',
- 'Coverage varies by dataset. Historical and company rankings use the selected dataset. Missing fields are marked —.'],
  chart:['历年冠军趋势','歷年冠軍趨勢','Season leader trends'],
  gameTrend:['赛季获奖趋势','賽季獲獎趨勢','Season award trend'],
  timeline:['最近同步动态','最近同步活動','Recent changes'],
  initial:['首次收录','首次收錄','Initial import'],added:['新增奖项记录','新增獎項紀錄','New award records'],
  historical:['历史名次','歷史名次','All-time rank'],published:['年度榜单','年度榜單','Season rankings'],
- back:['返回年度榜','返回年度榜','Back to season'],link:['查看发布来源','查看發布來源','View source'],
+ back:['返回年度榜','返回年度榜','Back to season'],link:['原始链接','原始連結','Original link'],
  unknown:['来源链接缺失','來源連結缺失','Source link unavailable'],error:['数据暂时无法加载，请刷新重试。','資料暫時無法載入，請重新整理。','Data could not load. Refresh to try again.'],
  pick:['加入对比','加入比較','Add to compare'],remove:['移出对比','移出比較','Remove from compare'],
  select:['在排行榜中点 ＋ 添加游戏，最多四款。','在排行榜中點 ＋ 加入遊戲，最多四款。','Use + on a ranking to compare up to four games.'],
@@ -46,17 +37,21 @@ const details = {};
 const t = key => words[key][lang];
 const name = g => (lang === 0 && g.zh) || (lang === 1 && g.tw) || g.title;
 const percent = n => Number(n).toFixed(2) + '%';
-const scopeName = id => id === 'era' ? 'ResetEra' : 'Meta Awards';
 const time = value => value ? new Date(value).toLocaleString(document.documentElement.lang) : '—';
 const all = () => db.seasons.flatMap(s => s.games);
 const gameKey = g => [g.scope, g.season, g.id].join('/');
 const routeLink = (page, ...values) => '#' + [page, ...values].map(encodeURIComponent).join('/');
 const gameLink = g => routeLink('game',g.scope,g.season,g.id);
 const awardName = g => g ? html(name(g)) : '—';
-const scopeTools = (page, chosen) => '<div class="tabs">' + ['meta','era'].map(id =>
- '<a class="' + (id === chosen ? 'active' : '') + '" href="' + routeLink(page,id) + '">' + scopeName(id) + '</a>').join('') + '</div>';
+const scopeTools = (page, chosen) => '<div class="tabs">' + ['meta','era'].map(id => {
+ const years = db.seasons.filter(s => s.scope === id).map(s => s.year);
+ if (!years.length) return '';
+ const first = Math.min(...years);
+ const last = Math.max(...years);
+ return '<a class="' + (id === chosen ? 'active' : '') + '" href="' + routeLink(page,id) + '">' +
+  first + (first === last ? '' : '–' + last) + '</a>';
+}).join('') + '</div>';
 const heading = label => '<h1 class="page-title">' + t(label) + '</h1>';
-const method = id => '<p class="notice">' + t(id === 'era' ? 'methodEra' : 'methodMeta') + ' ' + t('boundaries') + '</p>';
 const meter = rate => '<div class="meter" aria-hidden="true"><i style="width:' + Math.max(0,Math.min(100,rate)) + '%"></i></div>';
 const image = (g, klass) => url(g.cover)
  ? '<img class="' + klass + '" ' + (klass === 'thumb' ? 'loading="lazy"' : 'fetchpriority="high"') + ' decoding="async" alt="" src="' + url(g.cover) + '">'
@@ -149,7 +144,7 @@ function share() {
  ctx.font = 'bold 31px sans-serif';
  ctx.fillText('✦ ' + t('brand') + ' GOTY Tracker',35,50);
  ctx.font = '16px sans-serif';
- ctx.fillText(scopeName(rows[0].scope) + ' / ' + (new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + t('topTen'),35,83);
+ ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + t('topTen'),35,83);
  rows.forEach((g,index) => {
   const y = 127 + index * 52;
   ctx.fillStyle = '#262a32';
@@ -173,17 +168,13 @@ function share() {
   if (navigator.canShare({files:[file]})) navigator.share({files:[file],title:'GOTY Tracker'}).catch(() => {});
  },'image/png');
 }
-function showYear(year, scope) {
- const season = scope ? seasonFor(year,scope) : preferred(year);
+function showYear(year) {
+ const season = preferred(year);
  const tabs = Array.from({length: Math.max(1, db.current - 2013)}, (_,i) => db.current-i).map(y =>
   '<a href="' + routeLink('year',y) + '" class="' + (year === y ? 'active' : '') + '">' + y + '</a>').join('');
- const alternates = db.seasons.filter(s => s.year === year);
  el('main').innerHTML = '<div class="season-bar"><h1>' + year + ' / ' + t('year') + '</h1>' + status(season,year) + '</div>' +
   '<nav class="years" aria-label="' + t('year') + '">' + tabs + '</nav>' +
-  (season ? hero(season.games[0]) + '<div class="tabs">' + alternates.map(s =>
-   '<a class="' + (s.scope === season.scope ? 'active' : '') + '" href="' + routeLink('year',year,s.scope) + '">' + scopeName(s.scope) + '</a>').join('') +
-   '<a href="' + url(season.source) + '">' + t('link') + ' ↗</a></div>' + method(season.scope) +
-   (season.scope === 'meta' && year >= 2026 ? '<p class="notice stale">' + t('incomplete') + '</p>' : '') + list(season.games)
+  (season ? hero(season.games[0]) + list(season.games)
   : '<p class="panel empty">' + t('fallback') + '</p>');
  if (season) {
   wireList(season.games);
@@ -192,18 +183,18 @@ function showYear(year, scope) {
 }
 function history(scope, mode) {
  const games = all().filter(g => g.scope === scope);
- el('main').innerHTML = heading('history') + scopeTools('history',scope) + method(scope) + '<div class="tabs">' +
+ el('main').innerHTML = heading('history') + scopeTools('history',scope) + '<div class="tabs">' +
  ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('history',scope,m) + '">' + t(m) + '</a>').join('') +
  '</div>' + list(games,mode);
  wireList(games);
 }
-function champions(scope, mode) {
- const seasons = db.seasons.filter(s => s.scope === scope).sort((a,b) => b.year-a.year);
+function champions(mode) {
+ const seasons = db.seasons.slice().sort((a,b) => b.year-a.year);
  const leaders = seasons.flatMap(s => s.games.filter(g => g.rank === 1));
  const bars = mode === 'rate' ? g => g.rate : g => 100*g.wins/Math.max(1,...leaders.map(x => x.wins));
- el('main').innerHTML = heading('champions') + scopeTools('champions',scope) + method(scope) +
+ el('main').innerHTML = heading('champions') +
  '<div class="section-head"><h2>' + t('chart') + '</h2><div class="tabs">' +
- ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('champions',scope,m) + '">' + t(m) + '</a>').join('') +
+ ['count','rate'].map(m => '<a class="' + (m === mode ? 'active' : '') + '" href="' + routeLink('champions',m) + '">' + t(m) + '</a>').join('') +
  '</div></div><div class="panel chart">' + leaders.map(g => '<div class="chart-row"><a href="' + gameLink(g) + '">' +
  g.season + '</a>' + meter(bars(g)) + '<span>' + (mode === 'rate' ? percent(g.rate) : g.wins) + '</span></div>').join('') +
  '</div><div class="cards">' + leaders.map(g => '<article class="panel card">' + image(g,'thumb') +
@@ -225,7 +216,7 @@ function organizations(page, scope) {
  const ranked = Array.from(teams.values()).sort((a,b) => b.wins-a.wins || a.company.localeCompare(b.company));
  let rank = 0;
  let before;
- el('main').innerHTML = heading(page) + scopeTools(page,scope) + method(scope) + '<p class="notice">' + t('credit') +
+ el('main').innerHTML = heading(page) + scopeTools(page,scope) + '<p class="notice">' + t('credit') +
  '</p><div class="panel">' + (ranked.map((team,i) => {
   if (team.wins !== before) rank = i+1;
   before = team.wins;
@@ -235,8 +226,8 @@ function organizations(page, scope) {
 }
 function compare() {
  const games = picks.map(id => all().find(g => gameKey(g) === id)).filter(Boolean);
- el('main').innerHTML = heading('compare') + '<p class="notice">' + t('select') + ' ' + t('boundaries') + '</p><div class="cards">' +
- games.map(g => '<article class="panel card">' + image(g,'thumb') + '<p class="muted">' + g.season + ' / ' + scopeName(g.scope) +
+ el('main').innerHTML = heading('compare') + '<p class="notice">' + t('select') + '</p><div class="cards">' +
+ games.map(g => '<article class="panel card">' + image(g,'thumb') + '<p class="muted">' + g.season +
  '</p><h2><a href="' + gameLink(g) + '">' + awardName(g) + '</a></h2>' + metricSet(g) +
  '<p class="muted">#' + g.rank + ' · ' + t('historical') + ' #' + g.historic + '</p><button data-remove="' + gameKey(g) + '">' +
  t('remove') + '</button></article>').join('') + '</div>';
@@ -261,12 +252,11 @@ async function gameDetail(scope, year, id, version) {
  }
  const facts = [['rank','#'+g.rank],['historical','#'+g.historic],['release',g.release],['studio',(g.developers || []).join(' · ')],
  ['publisher',(g.publishers || []).join(' · ')],['updated',time(g.updated)]];
- el('main').innerHTML = '<a href="' + routeLink('year',year,scope) + '">← ' + t('back') + '</a><div class="stack">' + hero(g,true) +
+ el('main').innerHTML = '<a href="' + routeLink('year',year) + '">← ' + t('back') + '</a><div class="stack">' + hero(g,true) +
  '</div><dl class="detail-meta">' + facts.map(([label,value]) => '<div><dt>' + t(label) + '</dt><dd>' + html(value || '—') +
  '</dd></div>').join('') + '</dl>' +
- (url(g.metadataSource || g.store || g.wikidata) ? '<p class="notice"><a href="' + url(g.metadataSource || g.store || g.wikidata) + '">' + t('origin') + ' ↗</a></p>' : '') +
- method(scope) + '<div id="game-trend"></div><div class="section-head"><h2>' + t('sources') + '</h2><a href="' +
- url(s.source) + '">' + scopeName(scope) + ' ↗</a></div><div class="panel" id="awards">' + t('pending') + '</div>';
+ '<div id="game-trend"></div><div class="section-head"><h2>' + t('sources') +
+ '</h2></div><div class="panel" id="awards">' + t('pending') + '</div>';
  showGameTrend(g, version);
  try {
   const detail = await loadSeason(s);
@@ -274,13 +264,12 @@ async function gameDetail(scope, year, id, version) {
   el('awards').innerHTML = awardRows(detail.games.find(x => x.id === id).awards.map(a => ({a,g})));
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
 }
-async function sources(scope, year, version) {
- const season = (scope && seasonFor(year,scope)) || preferred(year) || preferred(db.current) || db.seasons[0];
+async function sources(year, version) {
+ const season = preferred(year) || preferred(db.current) || db.seasons[0];
  const options = db.seasons.slice().sort((a,b) => b.year-a.year || a.scope.localeCompare(b.scope));
  el('main').innerHTML = heading('sources') + '<div class="tools"><select id="source-year" aria-label="' + t('origin') + '">' +
- options.map(s => '<option value="' + s.scope + '/' + s.year + '"' + (s === season ? ' selected' : '') + '>' + s.year + ' / ' +
- scopeName(s.scope) + '</option>').join('') + '</select><input type="search" id="outlet" aria-label="' + t('outlet') +
- '" placeholder="' + t('outlet') + '"></div>' + (season ? method(season.scope) : '') + '<div class="panel" id="awards">' + t('pending') + '</div>';
+ options.map(s => '<option value="' + s.year + '"' + (s === season ? ' selected' : '') + '>' + s.year + '</option>').join('') + '</select><input type="search" id="outlet" aria-label="' + t('outlet') +
+ '" placeholder="' + t('outlet') + '"></div>' + '<div class="panel" id="awards">' + t('pending') + '</div>';
  el('source-year').onchange = event => { location.hash = '#sources/' + event.target.value; };
  if (!season) return;
  try {
@@ -332,11 +321,14 @@ function render() {
  const mode = second === 'rate' ? 'rate' : 'count';
  if (page === 'game') gameDetail(first, Number(second), third, version);
  else if (page === 'history') history(scope,mode);
- else if (page === 'champions') champions(scope,mode);
+ else if (page === 'champions') champions(first === 'rate' ? first : mode);
  else if (page === 'studio' || page === 'publisher') organizations(page,scope);
  else if (page === 'compare') compare();
- else if (page === 'sources') sources(first, Number(second), version);
- else showYear(Number(first) || db.current, second);
+ else if (page === 'sources') sources(Number(second || first), version);
+ else {
+  if (page === 'year' && second) window.history.replaceState(null,'',routeLink('year',Number(first) || db.current));
+  showYear(Number(first) || db.current);
+ }
  el('main').querySelectorAll('img').forEach(img => img.addEventListener('error', () => { img.remove(); }, {once:true}));
 }
 el('language').value = lang;

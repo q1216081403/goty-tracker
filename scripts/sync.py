@@ -196,6 +196,11 @@ def season(scope, year, old, now):
     return record
 
 
+def public_status(status):
+    return {key: value for key, value in status.items()
+            if not (key.startswith("meta-") and int(key.split("-")[1]) >= 2025)}
+
+
 def build(records, status, current, now):
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
@@ -219,11 +224,11 @@ def build(records, status, current, now):
         rank(games, lambda g: g["wins"], "historic")
         rank(games, lambda g: Fraction(g["wins"], g["total"]), "historicRate")
     if status or not (DATA / "index.json").exists():
-        write(DATA / "index.json", {"current": current, "status": status, "attempt": now,
+        write(DATA / "index.json", {"current": current, "status": public_status(status), "attempt": now,
                                     "seasons": summaries, "bilibili": metadata.get("_bilibili", "")})
     else:
         old = read(DATA / "index.json", {})
-        write(DATA / "index.json", {**old, "seasons": summaries,
+        write(DATA / "index.json", {**old, "status": public_status(old.get("status", {})), "seasons": summaries,
                                     "bilibili": metadata.get("_bilibili", "")})
 
 
@@ -238,7 +243,7 @@ def main():
     status = {}
     tasks = [("era", current)]
     if args.bootstrap:
-        tasks = [("meta", y) for y in range(2014, 2027)] + [("era", year) for year in THREADS] + tasks
+        tasks = [("meta", y) for y in range(2014, 2025)] + [("era", year) for year in THREADS] + tasks
     if not args.build_only:
         for scope, year in dict.fromkeys(tasks):
             code = f"{scope}-{year}"

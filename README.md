@@ -16,7 +16,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory site
 ## 来源和统计
 
 - [ResetEra 2026](https://www.resetera.com/threads/2026-video-game-awards-season-tracking-and-discussion-thread.1661068/) 和 [2025](https://www.resetera.com/threads/2025-video-game-awards-season-tracking-and-discussion-thread.1348411/) 采用主帖公布的分母和每部游戏的来源清单。并列获奖按主帖分别记给对应游戏，媒体评选与读者评选有独立条目。两季参考值分别为 120/156 和 517/736。
-- [Meta Awards](https://metaawards.org/goty/) 提供 2014–2026 的独立逐条档案。按获奖作标识、媒体名称、国家与链接去除完全重复记录，分母为剩余条目。部分旧记录回链到 Game Awards Tracker 的网页归档。Meta Awards 的 2026 数据量很小，标记为有限覆盖。
+- [Meta Awards](https://metaawards.org/goty/) 用于补齐 2014–2024 的历史档案。按获奖作标识、媒体名称、国家与链接去除完全重复记录，分母为剩余条目。部分旧记录回链到 Game Awards Tracker 的网页归档。
 - [GOTY INDEX](https://gotyindex.github.io/) 用于核对近期覆盖和补充个别封面。获奖计数未并入口径。GOTY INDEX 标注 CC BY-NC 4.0。
 - 年度与历史使用竞赛排名，同值并列占同一名次。获奖率采用未舍入的分数排序。机构榜同一来源内汇总，每家有明确署名的公司均计全额。
 - 数据范围限于公开来源记录。没有确证的中文名、发售年份、公司和封面可能缺省。奖项链接可能指向转载、视频或存档。外部链接的可用性随来源变化。
