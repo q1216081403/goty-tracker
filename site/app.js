@@ -31,7 +31,10 @@ const html = value => String(value == null ? '' : value).replace(/[&<>"']/g, c =
 const url = value => /^https?:\/\//i.test(value || '') ? html(value) : '';
 const stored = (name, fallback) => { try { return JSON.parse(localStorage.getItem(name)) ?? fallback; } catch (_) { return fallback; } };
 const save = (name, value) => { try { localStorage.setItem(name, JSON.stringify(value)); } catch (_) {} };
-let lang = Math.max(0, Math.min(2, Number(stored('language', 0)) || 0));
+// Start the refreshed site in Simplified Chinese for all visitors.  Keep a
+// versioned preference key so an older English selection cannot override the
+// new default after the deployment.
+let lang = Math.max(0, Math.min(2, Number(stored('language-v2', 0)) || 0));
 let picks = stored('picks', []);
 let db, route, displayed = [], token = 0;
 const details = {};
@@ -348,7 +351,7 @@ el('main').addEventListener('error', event => {
 el('language').value = lang;
 el('language').onchange = event => {
  lang = Number(event.target.value);
- save('language',lang);
+ save('language-v2',lang);
  if (db) render();
 };
 window.addEventListener('hashchange', () => { if (db) render(); });
