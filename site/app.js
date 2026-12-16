@@ -2,7 +2,7 @@
 const words = {
  brand:['次元裂痕','次元裂痕','Rift'],year:['年度榜','年度榜','Seasons'],history:['历史榜','歷史榜','All time'],champions:['历年冠军','歷年冠軍','Champions'],
  studio:['开发商','開發商','Developers'],publisher:['发行商','發行商','Publishers'],compare:['游戏对比','遊戲比較','Compare'],
- sources:['奖项来源','獎項來源','Sources'],count:['获奖数','獲獎數','Wins'],rate:['获奖率','獲獎率','Share'],rank:['排名','排名','Rank'],
+ sources:['奖项来源','獎項來源','Sources'],count:['获奖数','獲獎數','Wins'],rate:['获奖率','獲獎率','Share'],media:['媒体选择','媒體選擇','Media choice'],player:['玩家选择','玩家選擇','Player choice'],rank:['排名','排名','Rank'],
  game:['游戏','遊戲','Game'],total:['奖项总数','獎項總數','Tracked awards'],games:['获奖游戏','獲獎遊戲','Winning games'],
  search:['搜索游戏','搜尋遊戲','Search games'],outlet:['搜索媒体或机构','搜尋媒體或機構','Search outlets'],
  share:['分享榜单','分享榜單','Share ranking'],leader:['年度领跑','年度領跑','Season leader'],archive:['已归档','已封存','Archived'],
@@ -66,7 +66,12 @@ const image = (g, klass) => {
   ' data-initials="' + html(coverInitials(g)) + '" decoding="async" alt="" src="' + url(g.cover) + '">';
 };
 const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span>';
-const metricSet = g => '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('total',g.total) + '</div>';
+const choiceCounts = g => {
+ const awards = Array.isArray(g.awards) ? g.awards : [];
+ const player = awards.filter(a => /players?|readers?|community|users?['’]?\s*choice|vot(?:e|ers?)/i.test(a.outlet || '')).length;
+ return {player, media: Math.max(0, awards.length - player)};
+};
+const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('total',g.total) + '</div>'; };
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
 const preferred = year => seasonFor(year,'era') || seasonFor(year,'meta');
 const fetchData = path => fetch('data/' + path).then(r => {
@@ -116,13 +121,13 @@ function wireList(games) {
   const metric = {rank:(a,b) => a[field]-b[field],count:(a,b) => b.wins-a.wins,rate:(a,b) => b.wins*a.total-a.wins*b.total,name:(a,b) => name(a).localeCompare(name(b))}[order];
   displayed = games.filter(g => match(g,query)).sort((a,b) => metric(a,b) || a.title.localeCompare(b.title));
   listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + t('count') +
-   '</span><span>' + t('rate') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
+   '</span><span>' + t('rate') + '</span><span>' + t('media') + ' / ' + t('player') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
     return '<div class="row"><span class="num rank ' + (g[field] <= 3 ? 'podium' : '') + '">' + g[field] +
     '</span><a class="game" href="' + gameLink(g) + '">' + image(g,'thumb') + '<div><b>' + awardName(g) +
     '</b><small>' + html(name(g) !== g.title ? g.title : (g.developers || []).join(' · ')) +
     (field !== 'rank' ? ' · ' + g.season : '') + '</small></div></a><span class="num">' + g.wins +
-    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><button class="pick" aria-pressed="' +
+    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + t('media') + ' ' + choiceCounts(g).media + ' · ' + t('player') + ' ' + choiceCounts(g).player + '</span><button class="pick" aria-pressed="' +
     chosen + '" data-pick="' + html(gameKey(g)) + '" aria-label="' + t(chosen ? 'remove' : 'pick') + '">' +
     (chosen ? '✓' : '+') + '</button></div>';
    }).join('') : '<p class="empty">' + t('empty') + '</p>');
