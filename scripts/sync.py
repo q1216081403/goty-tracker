@@ -201,6 +201,12 @@ def public_status(status):
             if not (key.startswith("meta-") and int(key.split("-")[1]) >= 2025)}
 
 
+PLAYER_AWARD = re.compile(
+    r"\b(?:players?|readers?|community|users?|audience|public|popular|fans?|people|voters?)"
+    r"(?:['’´]s?|s)?\s+(?:choice|awards?|vote|poll)\b", re.I
+)
+
+
 def build(records, status, current, now):
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
@@ -217,6 +223,8 @@ def build(records, status, current, now):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
+            g["playerWins"] = sum(bool(PLAYER_AWARD.search(a["outlet"])) for a in original["awards"])
+            g["mediaWins"] = g["wins"] - g["playerWins"]
             games.append(g)
         summaries.append({**record, "games": games})
     games = [game for season in summaries for game in season["games"]]

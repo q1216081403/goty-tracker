@@ -67,12 +67,7 @@ const image = (g, klass) => {
 };
 const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span>';
 const choiceCounts = g => {
- const awards = Array.isArray(g.awards) ? g.awards : [];
- // Explicit audience marks are player-side awards; everything else is a
- // media/institution award. This keeps the split conservative when a source
- // does not expose a finer category.
- const player = awards.filter(a => /players?|readers?|community|users?['’]?\s*choice|audience|public(?:['’]?s)?\s*(?:choice|vote)|popular\s*vote|fan(?:s)?['’]?\s*choice|people['’]?s\s*choice|vot(?:e|ers?)/i.test(a.outlet || '')).length;
- return {player, media: Math.max(0, awards.length - player)};
+ return {player: g.playerWins ?? '—', media: g.mediaWins ?? '—'};
 };
 const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('total',g.total) + '</div>'; };
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
