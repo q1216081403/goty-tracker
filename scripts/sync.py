@@ -211,7 +211,13 @@ PLAYER_AWARD = re.compile(
 )
 
 
-DEVELOPER_AWARD = re.compile(r"\b(?:game developers choice awards|developers?['’]?\s+choice)\b", re.I)
+# Develop:Star winners are voted for by the game development community.
+# https://www.developconference.com/awards/awards-ts-cs
+DEVELOPER_AWARD = re.compile(
+    r"\b(?:game developers choice awards|developers?['’]?\s+choice)\b"
+    r"|^develop:\s*star awards\b",
+    re.I,
+)
 
 
 def build(records, status, current, now):
