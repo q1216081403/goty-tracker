@@ -84,6 +84,7 @@ def parse_era(soup):
     total_match = re.search(r"\bTotal:\s*([\d,]+)", post.get_text(" ", strip=True))
     total = int(total_match[1].replace(",", ""))
     games = []
+    duplicate_awards = 0
     for block in post.select(":scope > .bbCodeSpoiler"):
         header = block.find_previous_sibling("div", style="text-align: center")
         if not header:
@@ -103,18 +104,27 @@ def parse_era(soup):
                     break
         body = block.select_one(".bbCodeBlock-content")
         awards = []
+        seen_awards = set()
+        raw_award_count = 0
         for link in body.select("a[href]"):
+            raw_award_count += 1
             tail = str(link.next_sibling or "").strip()
             label = link.get_text(" ", strip=True)
             if re.match(r"^tie\b", tail, flags=re.I):
                 label += " Tie"
-            awards.append(award(label, link["href"]))
+            item = award(label, link["href"])
+            identity = (key(item["outlet"]), item["url"])
+            if identity in seen_awards:
+                duplicate_awards += 1
+                continue
+            seen_awards.add(identity)
+            awards.append(item)
         expected = int(heading[2])
-        if len(awards) != expected or not expected:
-            raise ValueError(f"{heading[1]}: expected {expected}, found {len(awards)} rows")
+        if raw_award_count != expected or not expected:
+            raise ValueError(f"{heading[1]}: expected {expected}, found {raw_award_count} rows")
         games.append(game(heading[1], awards, developers=[developer] if developer else [],
                           cover=image["data-src"] if image else ""))
-    return total, games
+    return total - duplicate_awards, games
 
 
 def parse_meta(soup):
