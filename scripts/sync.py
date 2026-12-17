@@ -123,14 +123,18 @@ def parse_meta(soup):
     seen = set()
     for row in table.select("tbody tr"):
         outlet, country, winner, original = row.select("td")
-        for label in outlet.select(".tag"):
+        labels = outlet.select(".tag")
+        is_reader = any(label.get_text(" ", strip=True).casefold() == "readers" for label in labels)
+        for label in labels:
             label.decompose()
         title = winner.get_text(" ", strip=True)
         info = winner.select_one("a[href]")
         profile = info["href"] if info else ""
         src = original.select_one("a[href]")
         item = award(outlet.get_text(" ", strip=True), src["href"] if src else "", country.get_text(" ", strip=True))
-        identity = (profile or title, item["outlet"].casefold(), item["country"], item["url"])
+        if is_reader:
+            item["playerChoice"] = True
+        identity = (profile or title, item["outlet"].casefold(), item["country"], item["url"], is_reader)
         if identity in seen:
             continue
         seen.add(identity)
@@ -223,7 +227,10 @@ def build(records, status, current, now):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
-            g["playerWins"] = sum(bool(PLAYER_AWARD.search(a["outlet"])) for a in original["awards"])
+            g["playerWins"] = sum(
+                bool(a.get("playerChoice") or PLAYER_AWARD.search(a["outlet"]))
+                for a in original["awards"]
+            )
             g["mediaWins"] = g["wins"] - g["playerWins"]
             games.append(g)
         summaries.append({**record, "games": games})
@@ -243,12 +250,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bootstrap", action="store_true")
     parser.add_argument("--build-only", action="store_true")
+    parser.add_argument("--refresh-archive", action="store_true")
     parser.add_argument("--year", type=int)
     args = parser.parse_args()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     current = args.year or datetime.now(timezone.utc).year
     status = {}
     tasks = [("era", current)]
+    if args.refresh_archive:
+        tasks = [("meta", year) for year in range(2014, 2025)]
     if args.bootstrap:
         tasks = [("meta", y) for y in range(2014, 2025)] + [("era", year) for year in THREADS] + tasks
     if not args.build_only:
