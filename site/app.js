@@ -1,5 +1,6 @@
 'use strict';
 const words = {
+ awardSplit:['奖项构成','獎項構成','Award breakdown'],
  developerChoice:['开发者选择','開發者選擇','Developers’ choice'],
  brand:['次元裂痕','次元裂痕','Rift'],year:['年度榜','年度榜','Seasons'],history:['历史榜','歷史榜','All time'],champions:['历年冠军','歷年冠軍','Champions'],
  studio:['开发商','開發商','Developers'],publisher:['发行商','發行商','Publishers'],compare:['游戏对比','遊戲比較','Compare'],
@@ -120,13 +121,19 @@ function wireList(games) {
   const metric = {rank:(a,b) => a[field]-b[field],count:(a,b) => b.wins-a.wins,rate:(a,b) => b.wins*a.total-a.wins*b.total,name:(a,b) => name(a).localeCompare(name(b))}[order];
   displayed = games.filter(g => match(g,query)).sort((a,b) => metric(a,b) || a.title.localeCompare(b.title));
   listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + t('count') +
-   '</span><span>' + t('rate') + '</span><span>' + t('media') + ' / ' + t('player') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
+   '</span><span>' + t('rate') + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
+    const counts = choiceCounts(g);
+    const split = [
+     ['media', counts.media],
+     ['player', counts.player],
+     ['developerChoice', g.developerWins ?? '—']
+    ].map(([label, value]) => '<span><span>' + t(label) + '</span><b>' + value + '</b></span>').join('');
     return '<div class="row"><span class="num rank ' + (g[field] <= 3 ? 'podium' : '') + '">' + g[field] +
     '</span><a class="game" href="' + gameLink(g) + '">' + image(g,'thumb') + '<div><b>' + awardName(g) +
     '</b><small>' + html(name(g) !== g.title ? g.title : (g.developers || []).join(' · ')) +
     (field !== 'rank' ? ' · ' + g.season : '') + '</small></div></a><span class="num">' + g.wins +
-    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + t('media') + ' ' + choiceCounts(g).media + ' · ' + t('player') + ' ' + choiceCounts(g).player + '<br>' + t('developerChoice') + ' ' + (g.developerWins ?? '—') + '</span><button class="pick" aria-pressed="' +
+    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + split + '</span><button class="pick" aria-pressed="' +
     chosen + '" data-pick="' + html(gameKey(g)) + '" aria-label="' + t(chosen ? 'remove' : 'pick') + '">' +
     (chosen ? '✓' : '+') + '</button></div>';
    }).join('') : '<p class="empty">' + t('empty') + '</p>');

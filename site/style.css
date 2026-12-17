@@ -7,3 +7,6 @@ main{min-height:70vh;padding:31px 0 44px}.season-bar,.tools,.section-head,.statu
 @media(max-width:720px){.section-head>.tools{justify-content:flex-start}.section-head>.tools input{width:170px}}
 
 .year-span{display:inline-block;color:var(--gold);font-size:.62em;letter-spacing:0}.cover-fallback{display:grid;place-items:center;background:linear-gradient(135deg,#372a24,#191c24);color:var(--gold);font:700 11px/1 system-ui,sans-serif}
+.choices{display:grid;gap:2px;max-width:120px}
+.choices>span{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+.choices b{color:var(--ink);font-variant-numeric:tabular-nums}
