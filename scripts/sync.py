@@ -211,6 +211,9 @@ PLAYER_AWARD = re.compile(
 )
 
 
+DEVELOPER_AWARD = re.compile(r"\b(?:game developers choice awards|developers?['’]?\s+choice)\b", re.I)
+
+
 def build(records, status, current, now):
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
@@ -231,7 +234,14 @@ def build(records, status, current, now):
                 bool(a.get("playerChoice") or PLAYER_AWARD.search(a["outlet"]))
                 for a in original["awards"]
             )
-            g["mediaWins"] = g["wins"] - g["playerWins"]
+            developer_awards = [
+                a["outlet"] for a in original["awards"]
+                if DEVELOPER_AWARD.search(a["outlet"])
+                and not (a.get("playerChoice") or PLAYER_AWARD.search(a["outlet"]))
+            ]
+            g["developerWins"] = len(developer_awards)
+            g["developerOutlets"] = developer_awards
+            g["mediaWins"] = g["wins"] - g["playerWins"] - g["developerWins"]
             games.append(g)
         summaries.append({**record, "games": games})
     games = [game for season in summaries for game in season["games"]]

@@ -1,5 +1,6 @@
 'use strict';
 const words = {
+ developerChoice:['开发者选择','開發者選擇','Developers’ choice'],
  brand:['次元裂痕','次元裂痕','Rift'],year:['年度榜','年度榜','Seasons'],history:['历史榜','歷史榜','All time'],champions:['历年冠军','歷年冠軍','Champions'],
  studio:['开发商','開發商','Developers'],publisher:['发行商','發行商','Publishers'],compare:['游戏对比','遊戲比較','Compare'],
  sources:['奖项来源','獎項來源','Sources'],count:['获奖数','獲獎數','Wins'],rate:['获奖率','獲獎率','Share'],media:['媒体选择','媒體選擇','Media choice'],player:['玩家选择','玩家選擇','Player choice'],rank:['排名','排名','Rank'],
@@ -69,7 +70,7 @@ const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span
 const choiceCounts = g => {
  return {player: g.playerWins ?? '—', media: g.mediaWins ?? '—'};
 };
-const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('total',g.total) + '</div>'; };
+const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('developerChoice',g.developerWins ?? '—') + stat('total',g.total) + '</div>'; };
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
 const preferred = year => seasonFor(year,'era') || seasonFor(year,'meta');
 const fetchData = path => fetch('data/' + path).then(r => {
@@ -125,7 +126,7 @@ function wireList(games) {
     '</span><a class="game" href="' + gameLink(g) + '">' + image(g,'thumb') + '<div><b>' + awardName(g) +
     '</b><small>' + html(name(g) !== g.title ? g.title : (g.developers || []).join(' · ')) +
     (field !== 'rank' ? ' · ' + g.season : '') + '</small></div></a><span class="num">' + g.wins +
-    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + t('media') + ' ' + choiceCounts(g).media + ' · ' + t('player') + ' ' + choiceCounts(g).player + '</span><button class="pick" aria-pressed="' +
+    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + t('media') + ' ' + choiceCounts(g).media + ' · ' + t('player') + ' ' + choiceCounts(g).player + '<br>' + t('developerChoice') + ' ' + (g.developerWins ?? '—') + '</span><button class="pick" aria-pressed="' +
     chosen + '" data-pick="' + html(gameKey(g)) + '" aria-label="' + t(chosen ? 'remove' : 'pick') + '">' +
     (chosen ? '✓' : '+') + '</button></div>';
    }).join('') : '<p class="empty">' + t('empty') + '</p>');
@@ -252,7 +253,9 @@ function compare() {
  });
 }
 function awardRows(items) {
+ const developerOutlets = new Set(all().flatMap(g => g.developerOutlets || []));
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
+ (developerOutlets.has(item.a.outlet) ? ' · ' + t('developerChoice') : '') +
  '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a></span><span>' +
  (url(item.a.url) ? '<a href="' + url(item.a.url) + '" target="_blank" rel="noopener noreferrer">' + t('link') + ' ↗</a>' : t('unknown')) +
  '</span></div>').join('') || '<p class="empty">' + t('empty') + '</p>';
