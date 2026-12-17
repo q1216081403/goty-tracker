@@ -260,9 +260,8 @@ function compare() {
  });
 }
 function awardRows(items) {
- const developerOutlets = new Set(all().flatMap(g => g.developerOutlets || []));
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
- (developerOutlets.has(item.a.outlet) ? ' · ' + t('developerChoice') : '') +
+ ((item.g.developerRows || []).includes(item.index) ? ' · ' + t('developerChoice') : '') +
  '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a></span><span>' +
  (url(item.a.url) ? '<a href="' + url(item.a.url) + '" target="_blank" rel="noopener noreferrer">' + t('link') + ' ↗</a>' : t('unknown')) +
  '</span></div>').join('') || '<p class="empty">' + t('empty') + '</p>';
@@ -285,7 +284,7 @@ async function gameDetail(scope, year, id, version) {
  try {
   const detail = await loadSeason(s);
   if (version !== token) return;
-  el('awards').innerHTML = awardRows(detail.games.find(x => x.id === id).awards.map(a => ({a,g})));
+  el('awards').innerHTML = awardRows(detail.games.find(x => x.id === id).awards.map((a,index) => ({a,g,index})));
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
 }
 async function sources(year, version) {
@@ -299,7 +298,10 @@ async function sources(year, version) {
  try {
   const detail = await loadSeason(season);
   if (version !== token) return;
-  const items = detail.games.flatMap(g => g.awards.map(a => ({g:{...g,scope:season.scope,season:season.year},a})))
+  const items = detail.games.flatMap(game => {
+   const g = season.games.find(row => row.id === game.id);
+   return game.awards.map((a,index) => ({g,a,index}));
+  })
    .sort((a,b) => a.a.outlet.localeCompare(b.a.outlet));
   const draw = () => {
    const q = el('outlet').value.trim().toLowerCase();

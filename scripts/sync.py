@@ -181,9 +181,38 @@ def era_url(year):
     return ERA + candidates.pop()
 
 
+# https://gamechoiceawards.com/archive-gdca-2022/ (ceremony year = season + 1)
+GDC_AUDIENCE = {
+    2014: "elite-dangerous", 2015: "life-is-strange", 2016: "battlefield-1",
+    2017: "nier-automata", 2018: "beat-saber", 2019: "sky-children-of-the-light",
+    2020: "ghost-of-tsushima", 2021: "valheim",
+}
+
+
+def normalize_gdc(year, games):
+    for game_row in games:
+        seen = set()
+        rows = []
+        for item in game_row["awards"]:
+            if item["outlet"] in {"Game Developers Choice Awards", "Game Developers Choice Awards / GDC", "GDC Awards"}:
+                audience = item.get("playerChoice", False) or game_row["id"] == GDC_AUDIENCE.get(year)
+                if audience in seen:
+                    continue
+                seen.add(audience)
+                item["outlet"] = "GDC Audience Award" if audience else "Game Developers Choice Awards"
+                item["url"] = f"https://gamechoiceawards.com/archive-gdca-{year + 1}/"
+                if audience:
+                    item["playerChoice"] = True
+            rows.append(item)
+        game_row.update(awards=rows, wins=len(rows))
+    return sum(g["wins"] for g in games)
+
+
 def season(scope, year, old, now):
     url = era_url(year) if scope == "era" else f"{META}/goty/{year}/"
     total, games = (parse_era if scope == "era" else parse_meta)(fetch(url))
+    if scope == "meta":
+        total = normalize_gdc(year, games)
     validate(total, games, scope)
     if old and total < old["total"]:
         raise ValueError(f"Source total shrank from {old['total']} to {total}; manual review required")
@@ -215,9 +244,24 @@ PLAYER_AWARD = re.compile(
 # https://www.developconference.com/awards/awards-ts-cs
 DEVELOPER_AWARD = re.compile(
     r"\b(?:game developers choice awards|developers?['’]?\s+choice)\b"
-    r"|^develop:\s*star awards\b",
+    r"|^develop:\s*star awards\b|^GDC(?:A)?(?: awards)?(?: \(US\))?$"
+    r"|^(?:AIAS\s*(?:-\s*)?|The )?D\.?I\.?C\.?E\.? Awards\b",
     re.I,
 )
+
+
+def choice_type(a, year):
+    outlet = a["outlet"]
+    if a.get("playerChoice") or PLAYER_AWARD.search(outlet):
+        return "player"
+    # AIAS creative/technical membership and BAFTA Games membership peer votes.
+    # https://www.interactive.org/awards/voting_rules.asp
+    # https://www.bafta.org/stories/best-video-games-2025/
+    if DEVELOPER_AWARD.search(outlet):
+        return "developer"
+    if year in (2023, 2024, 2025) and outlet in {"BAFTA Games Awards", "BAFTA (UK)"}:
+        return "developer"
+    return "media"
 
 
 def build(records, status, current, now):
@@ -236,18 +280,10 @@ def build(records, status, current, now):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
-            g["playerWins"] = sum(
-                bool(a.get("playerChoice") or PLAYER_AWARD.search(a["outlet"]))
-                for a in original["awards"]
-            )
-            developer_awards = [
-                a["outlet"] for a in original["awards"]
-                if DEVELOPER_AWARD.search(a["outlet"])
-                and not (a.get("playerChoice") or PLAYER_AWARD.search(a["outlet"]))
-            ]
-            g["developerWins"] = len(developer_awards)
-            g["developerOutlets"] = developer_awards
-            g["mediaWins"] = g["wins"] - g["playerWins"] - g["developerWins"]
+            choices = [choice_type(a, record["year"]) for a in original["awards"]]
+            for kind in ("media", "developer", "player"):
+                g[kind + "Wins"] = choices.count(kind)
+            g["developerRows"] = [i for i, kind in enumerate(choices) if kind == "developer"]
             games.append(g)
         summaries.append({**record, "games": games})
     games = [game for season in summaries for game in season["games"]]
