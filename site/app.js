@@ -49,12 +49,12 @@ const gameKey = g => [g.scope, g.season, g.id].join('/');
 const routeLink = (page, ...values) => '#' + [page, ...values].map(encodeURIComponent).join('/');
 const gameLink = g => routeLink('game',g.scope,g.season,g.id);
 const awardName = g => g ? html(name(g)) : '—';
-const scopeTools = (page, chosen) => '<div class="tabs">' + ['meta','era'].map(id => {
- const years = db.seasons.filter(s => s.scope === id).map(s => s.year);
+const scopeTools = (page, chosen) => '<div class="tabs">' + ((page === 'studio' || page === 'publisher') ? ['all'] : ['meta','era']).map(id => {
+ const years = db.seasons.filter(s => id === 'all' || s.scope === id).map(s => s.year);
  if (!years.length) return '';
  const first = Math.min(...years);
  const last = Math.max(...years);
- return '<a class="' + (id === chosen ? 'active' : '') + '" href="' + routeLink(page,id) + '">' +
+ return '<a class="' + ((id === chosen || (id === 'all' && !chosen)) ? 'active' : '') + '" href="' + routeLink(page,id) + '">' +
   first + (first === last ? '' : '–' + last) + '</a>';
 }).join('') + '</div>';
 const heading = label => '<h1 class="page-title">' + t(label) + '</h1>';
@@ -223,10 +223,10 @@ function champions(mode) {
  '<div class="eyebrow">🏆 ' + g.season + '</div><h3><a href="' + gameLink(g) + '">' + awardName(g) + '</a></h3>' +
  '<span class="muted">' + g.wins + ' / ' + g.total + ' · ' + percent(g.rate) + '</span></article>').join('') + '</div>';
 }
-function organizations(page, scope) {
+function organizations(page) {
  const teams = new Map();
  const field = page === 'studio' ? 'developers' : 'publishers';
- for (const g of all().filter(g => g.scope === scope)) {
+ for (const g of all()) {
   for (const company of new Set(g[field] || [])) {
    const id = company.toLowerCase();
    const team = teams.get(id) || {company,wins:0,games:0};
@@ -238,7 +238,7 @@ function organizations(page, scope) {
  const ranked = Array.from(teams.values()).sort((a,b) => b.wins-a.wins || a.company.localeCompare(b.company));
  let rank = 0;
  let before;
- el('main').innerHTML = heading(page) + scopeTools(page,scope) + '<p class="notice">' + t('credit') +
+ el('main').innerHTML = heading(page) + scopeTools(page, 'all') + '<p class="notice">' + t('credit') +
  '</p><div class="panel">' + (ranked.map((team,i) => {
   if (team.wins !== before) rank = i+1;
   before = team.wins;
@@ -343,12 +343,11 @@ function render() {
  el('nav').innerHTML = ['year','history','champions','studio','publisher','compare','sources'].map(p =>
  '<a class="' + (p === (page === 'game' || !page ? 'year' : page) ? 'active' : '') + '" href="' + routeLink(p) + '">' + t(p) + '</a>').join('');
  if (url(db.bilibili)) { el('bili').href = db.bilibili; el('bili').hidden = false; }
- const scope = first === 'era' ? 'era' : 'meta';
  const mode = second === 'rate' ? 'rate' : 'count';
  if (page === 'game') gameDetail(first, Number(second), third, version);
  else if (page === 'history') historicalRankings(first === 'rate' ? 'rate' : mode);
  else if (page === 'champions') champions(first === 'rate' ? first : mode);
- else if (page === 'studio' || page === 'publisher') organizations(page,scope);
+ else if (page === 'studio' || page === 'publisher') organizations(page);
  else if (page === 'compare') compare();
  else if (page === 'sources') sources(Number(second || first), version);
  else {
