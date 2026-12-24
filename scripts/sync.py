@@ -275,11 +275,14 @@ def choice_type(a, year):
 
 
 def build(records, status, current, now):
+    from rules import review
+    review(records,choice_type,DATA,write)
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
     wikidata = read(ROOT / "wikidata.json", {})
     summaries = []
     for record in records:
+        rules = read(DATA/f"rules-{record['scope']}-{record['year']}.json", {})
         games = []
         for original in record["games"]:
             g = {k: v for k, v in original.items() if k != "awards"}
@@ -290,9 +293,10 @@ def build(records, status, current, now):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
-            choices = [choice_type(a, record["year"]) for a in original["awards"]]
+            choices = [r['category'] for r in rules[g['id']]]
             for kind in ("media", "developer", "player"):
                 g[kind + "Wins"] = choices.count(kind)
+                g[kind + "Share"] = round(100*choices.count(kind)/g['wins'],4)
             g["developerRows"] = [i for i, kind in enumerate(choices) if kind == "developer"]
             games.append(g)
         summaries.append({**record, "games": games})

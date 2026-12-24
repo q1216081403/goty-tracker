@@ -35,6 +35,24 @@ jobs:
         run: python scripts/sync.py
       - run: python scripts/check.py
       - run: python -m unittest discover -s scripts
+      - uses: actions/cache@v4
+        if: github.event_name != 'push'
+        with:
+          path: review.json
+          key: review-v1-${{ github.run_id }}
+          restore-keys: review-v1-
+      - name: Check linked sources for review
+        if: github.event_name != 'push'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/probe.py 45
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
+        continue-on-error: true
+        with:
+          name: review
+          path: review.json
+          retention-days: 7
       - name: Save last valid datasets, snapshots and sync status
         if: github.event_name != 'push'
         run: |

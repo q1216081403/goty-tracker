@@ -80,7 +80,13 @@ const fetchData = path => fetch('data/' + path).then(r => {
 });
 function loadSeason(s) {
  const k = s.scope + '-' + s.year;
- if (!details[k]) details[k] = fetchData('seasons/' + k + '.json').catch(error => { delete details[k]; throw error; });
+ if (!details[k]) details[k] = Promise.all([fetchData('seasons/' + k + '.json'),fetchData('rules-'+k+'.json').catch(()=>({}))]).then(([s,r])=>{
+  for(const g of s.games) g.awards.forEach((a,i)=>{
+   const rule=r[g.id]?.[i];
+   if(rule && rule.url===a.url && rule.outlet===a.outlet) a.rule=rule;
+  });
+  return s;
+ }).catch(error => { delete details[k]; throw error; });
  return details[k];
 }
 function status(s, year = s && s.year) {
@@ -115,11 +121,22 @@ function list(games, mode = 'year') {
 function wireList(games) {
  const listing = el('listing');
  const field = listing.dataset.field;
+ for(const k of ['media','player','developer']) el('sort').add(new Option(t(k==='developer'?'developerChoice':k),k));
+ const note=document.createElement('p');
+ note.className='muted';
+ note.textContent=['分类占比按该游戏获奖数计算。开发者选择包含 Fami通式受邀业内人士与名人综合评选。待核实项沿用原分类。','分類佔比以該遊戲獲獎數計算。開發者選擇含受邀業界人士與名人評選。待核實項沿用原分類。','Shares use each game’s wins. Developer awards include invited industry and celebrity panels. Pending entries retain prior labels.'][lang];
+ listing.before(note);
  const draw = () => {
   const query = el('search').value.trim().toLowerCase();
   const order = el('sort').value;
   const metric = {rank:(a,b) => a[field]-b[field],count:(a,b) => b.wins-a.wins,rate:(a,b) => b.wins*a.total-a.wins*b.total,name:(a,b) => name(a).localeCompare(name(b))}[order];
-  displayed = games.filter(g => match(g,query)).sort((a,b) => metric(a,b) || a.title.localeCompare(b.title));
+  const key=order+'Wins';
+  displayed = games.filter(g => match(g,query) && (metric || g[key]>0)).sort((a,b) => (metric?metric(a,b):b[key]-a[key]) || a.title.localeCompare(b.title));
+  let place=0;
+  const places=new Map(displayed.map((g,i)=>{
+   if(!i || displayed[i-1][key]!==g[key]) place=i+1;
+   return [g,metric?g[field]:place];
+  }));
   listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + t('count') +
    '</span><span>' + t('rate') + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
@@ -129,11 +146,11 @@ function wireList(games) {
      ['player', counts.player],
      ['developerChoice', g.developerWins ?? '—']
     ].map(([label, value]) => '<span><span>' + t(label) + '</span><b>' + value + '</b></span>').join('');
-    return '<div class="row"><span class="num rank ' + (g[field] <= 3 ? 'podium' : '') + '">' + g[field] +
+    return '<div class="row"><span class="num rank ' + (places.get(g) <= 3 ? 'podium' : '') + '">' + places.get(g) +
     '</span><a class="game" href="' + gameLink(g) + '">' + image(g,'thumb') + '<div><b>' + awardName(g) +
     '</b><small>' + html(name(g) !== g.title ? g.title : (g.developers || []).join(' · ')) +
-    (field !== 'rank' ? ' · ' + g.season : '') + '</small></div></a><span class="num">' + g.wins +
-    '</span><span class="rate">' + percent(g.rate) + meter(g.rate) + '</span><span class="choices">' + split + '</span><button class="pick" aria-pressed="' +
+    (field !== 'rank' ? ' · ' + g.season : '') + '</small></div></a><span class="num">' + (metric?g.wins:g[key]) +
+    '</span><span class="rate">' + percent(metric?g.rate:g[order+'Share']) + meter(metric?g.rate:g[order+'Share']) + '</span><span class="choices">' + split + '</span><button class="pick" aria-pressed="' +
     chosen + '" data-pick="' + html(gameKey(g)) + '" aria-label="' + t(chosen ? 'remove' : 'pick') + '">' +
     (chosen ? '✓' : '+') + '</button></div>';
    }).join('') : '<p class="empty">' + t('empty') + '</p>');
@@ -259,10 +276,16 @@ function compare() {
   compare();
  });
 }
+function ruleText(a) {
+ const r=a.rule;
+ const label=r?t(r.category==='developer'?'developerChoice':r.category):'';
+ return '<details style="white-space:normal;overflow-wrap:anywhere"><summary style="cursor:pointer">'+['评选规则','評選規則','Voting rules'][lang]+' · '+label+'</summary>'+
+ (r?.verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,r.checked].filter(Boolean).map(html).join('<br>')+'<br><a target="_blank" rel="noopener noreferrer" href="'+url(a.url)+'">'+t('link')+' ↗</a>':['待核实，沿用原分类','待核實，沿用原分類','Pending review · original category'][lang])+'</details>';
+}
 function awardRows(items) {
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
  ((item.g.developerRows || []).includes(item.index) ? ' · ' + t('developerChoice') : '') +
- '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a></span><span>' +
+ '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a>'+ruleText(item.a)+'</span><span>' +
  (url(item.a.url) ? '<a href="' + url(item.a.url) + '" target="_blank" rel="noopener noreferrer">' + t('link') + ' ↗</a>' : t('unknown')) +
  '</span></div>').join('') || '<p class="empty">' + t('empty') + '</p>';
 }
