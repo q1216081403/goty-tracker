@@ -280,7 +280,7 @@ function ruleText(a) {
  const r=a.rule;
  const label=r?t(r.category==='developer'?'developerChoice':r.category):'';
  return '<details style="white-space:normal;overflow-wrap:anywhere"><summary style="cursor:pointer">'+['评选规则','評選規則','Voting rules'][lang]+' · '+label+'</summary>'+
- (r?.verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,r.checked].filter(Boolean).map(html).join('<br>')+'<br><a target="_blank" rel="noopener noreferrer" href="'+url(a.url)+'">'+t('link')+' ↗</a>':['待核实，沿用原分类','待核實，沿用原分類','Pending review · original category'][lang])+'</details>';
+ (r?.verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,r.checked].filter(Boolean).map(html).join('<br>')+'<br><a target="_blank" rel="noopener noreferrer" href="'+url(r.evidence || a.url)+'">'+t('link')+' ↗</a>':['待核实，沿用原分类','待核實，沿用原分類','Pending review · original category'][lang])+'</details>';
 }
 function awardRows(items) {
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
