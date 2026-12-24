@@ -198,5 +198,53 @@
     "summary": "累计积分最高者获奖",
     "basis": "由受邀业内人士与名人综合评选",
     "evidence": "https://www.famitsu.com/news/202212/20287022.html"
+  },
+  {
+    "year": 2024,
+    "outlet": "TIGA Awards",
+    "game": "Helldivers 2",
+    "url": "https://www.gamesindustry.biz/helldivers-2-wins-game-of-the-year-at-the-2024-tiga-awards#:~:text=Arrowhead%20Game%20Studios%20and%20Sony",
+    "evidence": "https://www.prnewswire.com/news-releases/enter-the-ring-for-the-tiga-games-industry-awards-2024-302185684.html",
+    "country": "GB",
+    "award": "TIGA Games Industry Awards · Game of the Year",
+    "voters": "游戏行业颁奖典礼现场参会人员",
+    "method": "参会者现场投票",
+    "summary": "年度游戏由现场参会者投票决定，具体票权未核实",
+    "basis": "行业活动限定参会者评选，按广义开发者选择统计，未限定纯开发者",
+    "verified": "developer",
+    "checked": "2026-12-24",
+    "confidence": "high"
+  },
+  {
+    "year": 2025,
+    "outlet": "TIGA (Videogames) (UK)",
+    "game": "Ghost Town",
+    "url": "https://x.com/TIGAMovement/status/1985838406958469600?t=T730CUunP0vriqBKEQVjFw&s=19",
+    "evidence": "https://www.prnewswire.com/news-releases/tiga-games-industry-awards--time-to-celebrate-excellence-in-2025-302424685.html",
+    "country": "GB",
+    "award": "TIGA Games Industry Awards · Game of the Year",
+    "voters": "游戏行业颁奖典礼现场参会人员",
+    "method": "参会者现场投票",
+    "summary": "年度游戏由现场参会者投票决定，具体票权未核实",
+    "basis": "行业活动限定参会者评选，按广义开发者选择统计，未限定纯开发者",
+    "verified": "developer",
+    "checked": "2026-12-24",
+    "confidence": "high"
+  },
+  {
+    "year": 2026,
+    "outlet": "TIGA Games Industry Awards (UK)",
+    "game": "007: First Light",
+    "url": "https://tiga.org/news/tiga-games-industry-awards-2026-winners-announced",
+    "evidence": "https://news.instant-gaming.com/en/articles/23125-007-first-light-wins-game-of-the-year-at-the-tiga-awards",
+    "country": "GB",
+    "award": "TIGA Games Industry Awards · Game of the Year",
+    "voters": "游戏行业颁奖典礼现场参会人员",
+    "method": "参会者现场投票",
+    "summary": "年度游戏由现场参会者投票决定，具体票权未核实",
+    "basis": "行业活动限定参会者评选，按广义开发者选择统计，未限定纯开发者",
+    "verified": "developer",
+    "checked": "2026-12-24",
+    "confidence": "medium"
   }
 ]

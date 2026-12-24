@@ -23,7 +23,7 @@ def review(records,legacy,data,write):
                        weight=None,summary=None,url=source,checked=None,status='pending',basis=None,confidence=None)
                 for rule in evidence:
                     if (year,name,source,game['title'])==tuple(rule[k] for k in ('year','outlet','url','game')):
-                        r.update(rule,status='verified',confidence='high')
+                        r.update(rule,status='verified',confidence=rule.get('confidence','high'))
                 r['category']=r['verified'] or old
                 before[old]+=1
                 after[r['category']]+=1
