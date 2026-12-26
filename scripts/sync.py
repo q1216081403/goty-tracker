@@ -300,6 +300,9 @@ def build(records, status, current, now):
             g["developerRows"] = [i for i, kind in enumerate(choices) if kind == "developer"]
             games.append(g)
         summaries.append({**record, "games": games})
+        for kind in ("media", "developer", "player"):
+            participants=[g for g in games if g[kind+"Wins"]]
+            rank(participants,lambda g: g[kind+"Wins"],kind+"Rank")
     games = [game for season in summaries for game in season["games"]]
     rank(games, lambda game: game["wins"], "historic")
     rank(games, lambda game: Fraction(game["wins"], game["total"]), "historicRate")
@@ -336,6 +339,8 @@ def main():
                 continue
             try:
                 record = season(scope, year, old, now)
+                from rules import protect,bindings
+                protect(record,bindings(ROOT))
                 if record != old:
                     stamp = hashlib.sha256(json.dumps(record["games"], ensure_ascii=False).encode()).hexdigest()[:16]
                     snapshot = ROOT / "snapshots" / code / f"{stamp}.json"

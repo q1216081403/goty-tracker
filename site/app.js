@@ -131,14 +131,18 @@ function wireList(games) {
   const order = el('sort').value;
   const metric = {rank:(a,b) => a[field]-b[field],count:(a,b) => b.wins-a.wins,rate:(a,b) => b.wins*a.total-a.wins*b.total,name:(a,b) => name(a).localeCompare(name(b))}[order];
   const key=order+'Wins';
-  displayed = games.filter(g => match(g,query) && (metric || g[key]>0)).sort((a,b) => (metric?metric(a,b):b[key]-a[key]) || a.title.localeCompare(b.title));
+  const ordered = games.filter(g => metric || g[key]>0).sort((a,b) => (metric?metric(a,b):b[key]-a[key]) || a.title.localeCompare(b.title));
   let place=0;
-  const places=new Map(displayed.map((g,i)=>{
-   if(!i || displayed[i-1][key]!==g[key]) place=i+1;
+  const places=new Map(ordered.map((g,i)=>{
+   if(!i || ordered[i-1][key]!==g[key]) place=i+1;
    return [g,metric?g[field]:place];
   }));
-  listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + t('count') +
-   '</span><span>' + t('rate') + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
+  displayed = ordered.filter(g=>match(g,query));
+  el('share').onclick = () => share(places,metric ? null : order);
+  el('sharebox').replaceChildren();
+  const type=metric ? t('count') : t(order==='developer'?'developerChoice':order);
+  listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + type +
+   '</span><span>' + (metric?t('rate'):['分类占比','分類佔比','Share of wins'][lang]) + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
     const counts = choiceCounts(g);
     const split = [
@@ -157,7 +161,6 @@ function wireList(games) {
  };
  el('search').oninput = draw;
  el('sort').onchange = draw;
- el('share').onclick = share;
  listing.onclick = event => {
   const id = event.target.dataset.pick;
   if (!id) return;
@@ -168,7 +171,7 @@ function wireList(games) {
  };
  draw();
 }
-function share() {
+function share(places,kind) {
  const rows = displayed.slice(0,10);
  if (!rows.length) return;
  const canvas = document.createElement('canvas');
@@ -181,16 +184,16 @@ function share() {
  ctx.font = 'bold 31px sans-serif';
  ctx.fillText('✦ ' + t('brand') + ' GOTY Tracker',35,50);
  ctx.font = '16px sans-serif';
- ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + t('topTen'),35,83);
+ ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + (kind ? t(kind==='developer'?'developerChoice':kind)+' · ' : '') + t('topTen'),35,83);
  rows.forEach((g,index) => {
   const y = 127 + index * 52;
   ctx.fillStyle = '#262a32';
   ctx.fillRect(34,y+13,852,1);
   ctx.font = 'bold 19px sans-serif';
   ctx.fillStyle = '#f2f3f5';
-  ctx.fillText(g[el('listing').dataset.field] + '  ' + name(g),35,y,620);
+  ctx.fillText(places.get(g) + '  ' + name(g),35,y,620);
   ctx.textAlign = 'right';
-  ctx.fillText(g.wins + '     ' + percent(g.rate),880,y);
+  ctx.fillText((kind?g[kind+'Wins']:g.wins) + '     ' + percent(kind?g[kind+'Share']:g.rate),880,y);
   ctx.textAlign = 'left';
  });
  canvas.toBlob(blob => {
@@ -279,12 +282,21 @@ function compare() {
 function ruleText(a) {
  const r=a.rule;
  const label=r?t(r.category==='developer'?'developerChoice':r.category):'';
- return '<details style="white-space:normal;overflow-wrap:anywhere"><summary style="cursor:pointer">'+['评选规则','評選規則','Voting rules'][lang]+' · '+label+'</summary>'+
- (r?.verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,r.checked].filter(Boolean).map(html).join('<br>')+'<br><a target="_blank" rel="noopener noreferrer" href="'+url(r.evidence || a.url)+'">'+t('link')+' ↗</a>':['待核实，沿用原分类','待核實，沿用原分類','Pending review · original category'][lang])+'</details>';
+ const verified=!!r?.verified;
+ const caption=verified?['已核实','已核實','Verified'][lang]:['待核实','待核實','Pending'][lang];
+ const note=verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,
+  r.quote?'“'+r.quote+'”':'',r.checked].filter(Boolean).map(html).join('<br>'):
+  html(r?.reason || ['未取得当届规则','未取得當屆規則','Rules unavailable'][lang]);
+ const evidence=verified?[...new Set([r.evidence,...(r.links||[])])].filter(x=>url(x)):[];
+ const refs=evidence.map((link,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+url(link)+'">'+
+   ['证据','證據','Evidence'][lang]+' '+(i+1)+' ↗</a>').join(' · ');
+ return '<details style="white-space:normal;overflow-wrap:anywhere"><summary style="cursor:pointer">'+
+  [['评选规则','評選規則','Voting rules'][lang],label,caption].filter(Boolean).join(' · ')+
+  '</summary><small class="muted">'+note+'</small>'+(refs?'<br>'+refs:'')+'</details>';
 }
 function awardRows(items) {
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
- ((item.g.developerRows || []).includes(item.index) ? ' · ' + t('developerChoice') : '') +
+ (!item.a.rule && (item.g.developerRows || []).includes(item.index) ? ' · ' + t('developerChoice') : '') +
  '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a>'+ruleText(item.a)+'</span><span>' +
  (url(item.a.url) ? '<a href="' + url(item.a.url) + '" target="_blank" rel="noopener noreferrer">' + t('link') + ' ↗</a>' : t('unknown')) +
  '</span></div>').join('') || '<p class="empty">' + t('empty') + '</p>';

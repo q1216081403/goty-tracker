@@ -1,51 +1,76 @@
-import requests,glob,json,sys,re,time,socket,ipaddress
-from urllib.parse import urlsplit
-from urllib.robotparser import RobotFileParser
-from concurrent.futures import ThreadPoolExecutor
+"""Check new sources and re-check saved evidence. Review hits are never decisions."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
-from bs4 import BeautifulSoup
-cache=Path('review.json')
-seen=json.loads(cache.read_bytes()) if cache.exists() else {}
-hosts={}
-for f in glob.glob('site/data/seasons/*.json'):
- for g in json.load(open(f,encoding='utf8'))['games']:
-  for a in g['awards']:
-   u=a['url']
-   if u.startswith(('https://','http://')) and time.time()-seen.get(u,{}).get('at',0)> (2592000 if seen.get(u,{}).get('sample') else 604800):
-    hosts.setdefault(u.split('/',3)[2],set()).add(u)
-def get(u):
- r=requests.get(u,headers={'User-Agent':'RiftGOTYTracker/1.0'},timeout=5,allow_redirects=False,stream=True)
- with r:
-  if r.status_code!=200:return r.status_code,''
-  return 200,r.raw.read(900000,decode_content=True).decode('utf8','ignore')
-def visit(pair):
- if time.time()>end:return
- host,urls=pair
- def log(u,msg,s=''):seen[u]=dict(at=int(time.time()),status=str(msg),sample=s)
- try:
-  if not re.fullmatch('[A-Za-z0-9.-]+',host) or not all(ipaddress.ip_address(x[4][0]).is_global for x in socket.getaddrinfo(host,443)):raise ValueError()
-  code,txt=get('https://'+host+'/robots.txt')
-  if code not in (200,404):raise ValueError()
-  rp=RobotFileParser()
-  rp.parse(txt.splitlines())
- except Exception:
-  for u in urls:log(u,'robots/network')
-  return
- for u in sorted(urls):
-  if time.time()>end:return
-  if not rp.can_fetch('RiftGOTYTracker',u):log(u,'robots');continue
-  try:
-   code,txt=get(u)
-   body=BeautifulSoup(txt,'html.parser').get_text(' ',strip=True)
-   m=re.search(r'.{0,65}(?:voted by|our editors|staff voted|readers voted|votes? cast by|jury composed|投票|選考|votado por|redacción|rédaction|Redaktion|votação|심사위원).{0,105}',body,re.I)
-   log(u,code,m[0] if m else '')
-  except Exception:log(u,'network/parse')
-  delay=max(1,rp.crawl_delay('RiftGOTYTracker') or 0)
-  if time.time()+delay>end:return
-  time.sleep(delay)
-end=time.time()+int(sys.argv[1])
-with ThreadPoolExecutor(16) as pool:
- for i,_ in enumerate(pool.map(visit,sorted(hosts.items(),key=lambda p:len(p[1])))):
-  if i%100==0:cache.write_text(json.dumps(seen.copy()),encoding='utf8')
-cache.write_text(json.dumps(seen),encoding='utf8')
-print(len(seen))
+import sys,json,time,re,unicodedata
+from collect import collect,save,ROOT
+from scan import patterns,textof
+from inventory import inventory
+
+def flat(s):
+    return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',s).casefold())
+
+def audit(r,old,now):
+    u=r.get('evidence') or r.get('candidate') or r['url']
+    source=collect(u)
+    doc=textof(u) if source['status']=='200' else ''
+    key=flat(doc)
+    quote=r.get('quote')
+    match=bool(quote and flat(quote) in key)
+    found={}
+    for cat,rx in patterns.items():
+        m=rx.search(doc)
+        if m:
+            found[cat]=doc[m.start():m.end()][:90]
+    related=[]
+    if not match:
+        # Follow informational pages only. A name, snippet or keyword cannot decide a ballot.
+        links=source.get('rulePages',[])
+        if links:
+            i=(2*old.get('attempts',0))%len(links)
+            for link in (links[i:]+links[:i])[:2]:
+                page=collect(link)
+                body=textof(link) if page['status']=='200' else ''
+                related.append(dict(url=link,status=page['status'],digest=page.get('digest'),
+                    season=str(r['year']) in body,signals=[k for k,p in patterns.items() if p.search(body)]))
+    changes=bool(old.get('digest') and source.get('digest') and old['digest']!=source['digest'])
+    record=dict(id=r['id'],year=r['year'],outlet=r['outlet'],game=r['game'],url=u,
+        fetched=source['status'],at=now,attempts=old.get('attempts',0)+1,
+        digest=source.get('digest') or old.get('digest'),category=r['category'],
+        signals=found,yearFound=str(r['year']) in doc,gameFound=flat(r['game']) in key,
+        verifiedQuoteFound=match,contentChanged=changes,related=related)
+    if r.get('verified'):
+        record['state']='evidence-seen' if match and not changes else 'check-evidence'
+        if match:record['lastSeen']=now
+        elif old.get('lastSeen'):record['lastSeen']=old['lastSeen']
+    else:
+        signals=set(found).union(*(set(x['signals']) for x in related if x['season']))
+        record['state']='mixed-signals' if len(signals)>1 else 'candidate' if signals else 'pending'
+    days=30 if match else 7 if doc else min(14,2**min(record['attempts']-1,4))
+    record['next']=now+days*86400
+    return record
+
+def main(seconds):
+    file=ROOT/'review.json'
+    seen=json.loads(file.read_bytes()) if file.exists() else {}
+    now=int(time.time())
+    end=time.monotonic()+seconds
+    jobs=inventory()
+    def priority(r):
+        return (bool(r.get('attempted')),not bool(r.get('verified')),seen.get(r['id'],{}).get('next',0),-r['year'])
+    todo=sorted([r for k,r in jobs.items() if seen.get(k,{}).get('next',0)<=now],key=priority)
+    def handle(r):
+        if time.monotonic()>=end:return
+        return audit(r,seen.get(r['id'],{}),now)
+    count=0
+    with ThreadPoolExecutor(8) as pool:
+        for fut in as_completed([pool.submit(handle,r) for r in todo[:100]]):
+            x=fut.result()
+            if x:
+                seen[x['id']]=x
+                count+=1
+                if count%10==0:save(file,json.dumps(seen,ensure_ascii=False).encode())
+    save(file,json.dumps(seen,ensure_ascii=False).encode())
+    print('checked',count,'of',len(todo),'due',Counter(x['state'] for x in seen.values()))
+if __name__=='__main__':
+    main(int(sys.argv[1]) if len(sys.argv)>1 else 45)

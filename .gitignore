@@ -1,2 +1,13 @@
 __pycache__/
 .venv/
+private_cache/
+review.json
+inventory.json
+queue.json
+resolved.json
+live.json
+jobs.json
+keys.json
+scan.json
+signals.json
+fallback.json

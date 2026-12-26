@@ -39,8 +39,8 @@ jobs:
         if: github.event_name != 'push'
         with:
           path: review.json
-          key: review-v1-${{ github.run_id }}
-          restore-keys: review-v1-
+          key: review-v2-${{ github.run_id }}
+          restore-keys: review-v2-
       - name: Check linked sources for review
         if: github.event_name != 'push'
         continue-on-error: true

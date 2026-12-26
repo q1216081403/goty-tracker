@@ -1,5 +1,17 @@
 # 开发进度
 
+## 2026-12-26 评选规则审计 · 阶段结果
+
+- 备份提交 fb5879126daa6d0a45cf8fede3b63b418328a362。按本次范围保留 13 个年度、419 条游戏年度记录、6,656 个年度奖项、6,660 条获奖记录。年度原始文件与变化日志保持不变。
+- 初查队列 6,660 条，3,033 个原始来源标签。已得到 4,698 条可扫描页面文本，补充搜索 6,228 条，2,073 条有同站候选访问。检索与正文命中不等于证实规则。
+- 专项调查 557 条，证据已核实 405 条（含原有 16 条），6,255 条保留原分类待查。33 条改类，其中媒体转开发者 10 条，媒体转玩家 22 条，玩家转媒体 1 条。Zing 和 Svět hardware 的联投仍按原库保存两条。
+- rules.json 保存具体奖项、原文、来源、权重与结论。audit-index.json 保留初查状态、检索词、原分类和未决原因。新增记录先按原系统暂列，禁止使用关键词自动核实。脚本检查年份、来源、游戏与原始行，同一机构不同分项分别判断。
+- 本地恢复时先运行 python scripts/inventory.py。若要重抓，按 collect.py、recover.py --run、fallback.py、scan.py 顺序运行。不要上传 private_cache。编辑 rules.json 后运行 python scripts/sync.py --build-only，随后运行 python scripts/check.py 和 python -m unittest discover -s scripts。用 python scripts/report.py 审计前仓库.zip 输出目录 进行同一批次的总榜、分类和原文链接对照。
+- 定时流程运行 probe.py，按时间复查官方来源与同站规则，review.json 缓存和工作流制品保留候选及异常。优先复核 mixed-signals、check-evidence 和来源变更。未完成全量逐篇审阅。
+- 2026 年最近一次同步日志显示标题数量与原帖可解析获奖链接不符，校验保留上次成功数据。禁止降低计数校验来绕过此异常。正式地址 https://goty-tracker.pages.dev/ 。
+
+## 历史阶段记录（以下数字为当时快照）
+
 - 已建立 A:\GOTYTracker、公开 GitHub 仓库和 GitHub Pages。网站可直接打开，无需登录。日常同步在 GitHub Actions 运行。
 - 默认年度视图覆盖 2014–2026，收录 413 条年度游戏记录，其中 193 条只获一奖。13 份年度记录已经通过逐条校验。
 - 2026 ResetEra 数据为 120/156（76.92%），2025 为 517/736（70.24%）。历史采用 Meta Awards 可追溯档案，两个来源各自计算历史排行。
