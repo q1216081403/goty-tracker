@@ -4,6 +4,8 @@ ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/'site/data'
 def uid(year,game,a):
     values=[year,game,a['outlet'],a['url'],bool(a.get('playerChoice')),a.get('country','')]
+    if a.get('awardType') or a.get('ballotType'):
+        values.append(a.get('awardType') or a.get('ballotType'))
     return hashlib.sha256(json.dumps(values,ensure_ascii=False).encode()).hexdigest()[:20]
 
 def iter_awards(year,game):

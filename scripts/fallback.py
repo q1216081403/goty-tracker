@@ -11,4 +11,4 @@ for k,r in tasks.items():
             urls.append((k,a.get('archive','https://web.archive.org/web/'+str(r['year']+1)+'0301/'+src)))
 print('Archive candidates',len(urls),flush=True)
 (ROOT/'fallback.json').write_text(json.dumps(dict(urls)),encoding='utf8')
-run([u for k,u in urls],1)
+print("Offline only. See scripts/probe.py for new ballots.")

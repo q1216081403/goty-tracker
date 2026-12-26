@@ -1,8 +1,56 @@
 import unittest,json,copy
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from mechanisms import identity,key_for,resolve,catalog
 from inventory import inventory,iter_awards,DATA,ROOT
 from rules import bindings,protect
 
 class ClassificationTests(unittest.TestCase):
+    def test_global_votes(self):
+        db=catalog()
+        for name,expected in (
+            ('The Game Awards 2027 (US)','media'),
+            ("The Game Awards (US) (Players' Choice)",'player'),
+            ('GDC AWARDS (US)','developer'),
+            ("GDC Audience Award (US) (Readers' Choice)",'player'),
+            ('Famitsu (JP)','developer'),
+            ('ファミ通 超流行りゲー大賞 2027','developer'),
+            ("The Game Awards (US) Players’ Voice",'player'),
+            ('Famitsu & Dengeki Game Awards 2027 (JP) (Readers Choice)','player'),
+        ):
+            with self.subTest(name=name):
+                key=key_for({'outlet':name},2027,'future',db)
+                row=dict(ruleKey=key,status='pending')
+                resolve(row,db)
+                self.assertEqual(row.get('status'),'inherited',key)
+                self.assertEqual(row['inherited'],expected)
+                self.assertIsNone(row['checked'])
+                self.assertIsNone(row['verified'])
+                self.assertTrue(row['sourceId'])
+        bafta={'outlet':'BAFTA (UK)'}
+        self.assertNotEqual(key_for(bafta,2022,'x',db),key_for(bafta,2023,'y',db))
+        self.assertNotIn(identity(dict(bafta,awardType='new ballot')),db['rules'])
+        row=dict(ruleKey='US/thegameawards/main',status='verified',verified='player')
+        resolve(row,db)
+        self.assertNotIn('inherited',row)
+
+    def test_one_discovery(self):
+        from probe import run
+        rows=[dict(url='https://example.org/'+str(i),ruleKey=key,status='pending',id=str(i),year=2020+i)
+              for i,key in enumerate(['one','one','known','old','old','second'])]
+        rows[3]['tries']=1
+        rows[5]['url']=rows[1]['url']+'#anchor'
+        with tempfile.TemporaryDirectory() as directory, patch('probe.collect',return_value={'status':'404'}) as fetch:
+            file=Path(directory)/'ledger.json'
+            for _ in range(2):run(rows,{'rules':{'known':{}}},file,10)
+            self.assertEqual(fetch.call_count,1)
+            self.assertEqual(fetch.call_args.args,(rows[1]['url'],))
+            from probe import url_id
+            self.assertEqual(url_id('https://youtu.be/abc?si=123'),url_id('https://www.youtube.com/watch?v=abc&t=5'))
+            self.assertEqual(url_id('https://example.org/1/?utm_source=card#top'),url_id(rows[1]['url']))
+            self.assertEqual(set(json.loads(file.read_bytes())),{'one','second'})
+
     def test_rules_discovery(self):
         from collect import rule_pages,BeautifulSoup
         doc=BeautifulSoup('<a href="/jury">評審</a><a href="/jury#panel">Judges</a><a href="https://outside.test/jury">Voting</a><a href="/vote?choice=1">Vote</a><a href="/regulations">投票</a>','html.parser')
@@ -17,6 +65,13 @@ class ClassificationTests(unittest.TestCase):
                 self.assertEqual(r["category"],decisions[k]["verified"])
                 self.assertTrue(r["evidence"].startswith(("https://","http://")))
                 self.assertTrue(r["quote"])
+            elif r['status']=='inherited':
+                self.assertIsNone(r.get('verified'))
+                self.assertFalse(r.get('checked'))
+                self.assertEqual(r['category'],r['inherited'])
+                self.assertEqual(r['category'],decisions[r['sourceId']]['verified'])
+                self.assertTrue(r['evidence'])
+                self.assertTrue(r['sourceChecked'])
             else:
                 self.assertEqual(r["category"],r.get("prior",r["original"]))
                 self.assertTrue(r["reason"])

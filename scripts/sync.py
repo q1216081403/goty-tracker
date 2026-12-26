@@ -250,27 +250,11 @@ PLAYER_AWARD = re.compile(
 )
 
 
-# Develop:Star winners are voted for by the game development community.
-# https://www.developconference.com/awards/awards-ts-cs
-DEVELOPER_AWARD = re.compile(
-    r"\b(?:game developers choice awards|developers?['’]?\s+choice)\b"
-    r"|^develop:\s*star awards\b|^GDC(?:A)?(?: awards)?(?: \(US\))?$"
-    r"|^(?:AIAS\s*(?:-\s*)?|The )?D\.?I\.?C\.?E\.? Awards\b",
-    re.I,
-)
-
-
 def choice_type(a, year):
     outlet = a["outlet"]
     if a.get("playerChoice") or PLAYER_AWARD.search(outlet):
         return "player"
-    # AIAS creative/technical membership and BAFTA Games membership peer votes.
-    # https://www.interactive.org/awards/voting_rules.asp
-    # https://www.bafta.org/stories/best-video-games-2025/
-    if DEVELOPER_AWARD.search(outlet):
-        return "developer"
-    if year in (2023, 2024, 2025) and outlet in {"BAFTA Games Awards", "BAFTA (UK)"}:
-        return "developer"
+    # Pending fallback for unregistered ballots. No developer classification by outlet name.
     return "media"
 
 

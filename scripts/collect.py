@@ -69,7 +69,7 @@ def robots(origin):
         r=RobotFileParser()
         r.parse(data.decode('utf-8-sig','ignore').splitlines())
         return r
-def fetch(u):
+def fetch(u,redirect_allowed=None):
     for i in range(6):
         p=safe(u)
         host=p.hostname
@@ -89,16 +89,18 @@ def fetch(u):
             code,other,data=request(u,2400000)
             if code==429:delay[host]=time.monotonic()+3600
         if code in (301,302,303,307,308):
+            if redirect_allowed is not None and not redirect_allowed(other):
+                return 'already-visited',other,b'',None
             u=other
             continue
         return str(code),u,data,other
     return 'redirect',u,b'',None
-def collect(u,retry=False):
+def collect(u,retry=False,redirect_allowed=None):
     old=cached(u)
     if old and not (retry and old['status'] in ('Timeout','ReadTimeout','ConnectTimeout','ConnectionError','502','503','504','deferred','robots-unavailable')):return old
     result=dict(url=u,at=int(time.time()),attempts=old.get('attempts',0)+1)
     try:
-        code,final,body,enc=fetch(u)
+        code,final,body,enc=fetch(u,redirect_allowed)
         result.update(status=code,final=final)
         if code=='200':
             if 'web.archive.org/web/' in u:save(path(u,'.html.gz'),gzip.compress(body))
@@ -133,5 +135,4 @@ def run(urls,workers=24,retry=False):
             if n%250==0:print(n,stats.most_common(4),flush=True)
     print(stats)
 if __name__=='__main__':
-    tasks=json.loads((ROOT/'inventory.json').read_bytes())
-    run([r['url'] for r in tasks.values()],retry='--retry' in sys.argv)
+    raise SystemExit('Run scripts/probe.py to discover new ballots without revisiting known sources.')

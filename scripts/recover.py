@@ -49,4 +49,4 @@ if __name__=='__main__':
     matches=recover(tasks)
     (ROOT/'resolved.json').write_text(json.dumps(matches,ensure_ascii=False),encoding='utf8')
     if '--run' in sys.argv:
-        run([i['link'] for i in matches.values()],workers=24)
+        raise SystemExit('Bulk annual requests are retired. Use scripts/probe.py for new ballots.')

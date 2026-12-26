@@ -1,14 +1,14 @@
 # 开发进度
 
-## 2026-12-26 评选规则审计 · 阶段结果
+## 2026-12-26 全局评选规则库
 
-- 备份提交 fb5879126daa6d0a45cf8fede3b63b418328a362。按本次范围保留 13 个年度、419 条游戏年度记录、6,656 个年度奖项、6,660 条获奖记录。年度原始文件与变化日志保持不变。
-- 初查队列 6,660 条，3,033 个原始来源标签。已得到 4,698 条可扫描页面文本，补充搜索 6,228 条，2,073 条有同站候选访问。检索与正文命中不等于证实规则。
-- 专项调查 557 条，证据已核实 405 条（含原有 16 条），6,255 条保留原分类待查。33 条改类，其中媒体转开发者 10 条，媒体转玩家 22 条，玩家转媒体 1 条。Zing 和 Svět hardware 的联投仍按原库保存两条。
-- rules.json 保存具体奖项、原文、来源、权重与结论。audit-index.json 保留初查状态、检索词、原分类和未决原因。新增记录先按原系统暂列，禁止使用关键词自动核实。脚本检查年份、来源、游戏与原始行，同一机构不同分项分别判断。
-- 本地恢复时先运行 python scripts/inventory.py。若要重抓，按 collect.py、recover.py --run、fallback.py、scan.py 顺序运行。不要上传 private_cache。编辑 rules.json 后运行 python scripts/sync.py --build-only，随后运行 python scripts/check.py 和 python -m unittest discover -s scripts。用 python scripts/report.py 审计前仓库.zip 输出目录 进行同一批次的总榜、分类和原文链接对照。
-- 定时流程运行 probe.py，按时间复查官方来源与同站规则，review.json 缓存和工作流制品保留候选及异常。优先复核 mixed-signals、check-evidence 和来源变更。未完成全量逐篇审阅。
-- 2026 年最近一次同步日志显示标题数量与原帖可解析获奖链接不符，校验保留上次成功数据。禁止降低计数校验来绕过此异常。正式地址 https://goty-tracker.pages.dev/ 。
+- 以 582fd9f139511da4cdd1a76209c807f596a364a0 为发布前备份。该版本含自动同步的新增奖项。13 年 6,683 项、6,689 条获奖记录、419 条游戏年度记录。保留原始年度文件、并列、联投及变更日志。汇总数、综合获奖率和综合排名已与备份比对。
+- 2,326 个可识别机构或地区版本中，203 个已建立 256 条全局规则。直接证据 556 条，规则继承 894 条，待核实 5,239 条。本次 1 条媒体转开发者，4 条媒体转玩家。与首轮审计前分类比，现存记录累计调整 38 条。
+- 先读 global-rules.json 的 rules、bindings、aliases、periods。scripts/mechanisms.py 按地区、机构和评选分项匹配，适用所有年份与所有游戏。只在有变更证据时分期。BAFTA 以 2023 游戏年度为界。Fami通式行业人士积分评选属于开发者，与读者分项分开。
+- rules.json 保存原文依据，audit-index.json 保存此前的调查与未决原因。继承项有 sourceId、sourceYear、sourceChecked，不填写独立核实时间。已批准规则与原始记录不匹配或同一机制出现冲突时中止，禁止由普通同步覆盖。
+- 每次同步先离线应用规则。python scripts/probe.py 45 仅访问此前未收录且没有调查记录的机构或新分项。discovery.json 持久记录已尝试的机制和网址，未得到决定权依据时仍待核实。不要重跑年度检索或循环重试。此次新机制 20 种，2 种获得依据，其余保留待核实。复跑 0 个新请求。
+- 对新证据只在确认参与者、分项及决定权后写入 rules.json。依次运行 python scripts/catalog.py、python scripts/sync.py --build-only、python scripts/check.py 和 python -m unittest discover -s scripts。变更前先保存完整数据库。运行 python scripts/export_audit.py 备份.zip 输出目录 可校验本轮基准并生成表格。下轮审计须按当时基准备份重设 prior 并保留 initialAudit。不要提交 private_cache。
+- 页面以直接核实、规则继承、待核实三种状态展示。已通过 375 和 1440 像素视口的本地交互检查。尚未确认的评选机制不计入规则覆盖。
 
 ## 历史阶段记录（以下数字为当时快照）
 

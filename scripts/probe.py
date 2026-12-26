@@ -1,76 +1,88 @@
-"""Check new sources and re-check saved evidence. Review hits are never decisions."""
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor,as_completed
-from pathlib import Path
-import sys,json,time,re,unicodedata
-from collect import collect,save,ROOT
+"""One discovery attempt for a new outlet and ballot. Never revisit an existing mechanism."""
+from urllib.parse import urldefrag,urlsplit,parse_qsl,urlencode
+import json,time,sys
+from inventory import inventory,ROOT
+from sync import write
+from collect import collect
 from scan import patterns,textof
-from inventory import inventory
+from mechanisms import catalog
 
-def flat(s):
-    return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',s).casefold())
+def url_id(url):
+    if not url:return ''
+    try:
+        p=urlsplit(url)
+        if p.scheme not in ('http','https'):return urldefrag(url)[0]
+        query=[(k,v) for k,v in parse_qsl(p.query,keep_blank_values=True)
+               if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid','si')]
+        host=p.netloc.lower()
+        if host=='youtu.be':return 'youtube:'+p.path.strip('/')
+        if host in ('youtube.com','www.youtube.com','m.youtube.com') and p.path=='/watch' and 'v' in dict(query):
+            return 'youtube:'+dict(query)['v']
+        return host+p.path.rstrip('/')+('?'+urlencode(query) if query else '')
+    except ValueError:return url
 
-def audit(r,old,now):
-    u=r.get('evidence') or r.get('candidate') or r['url']
-    source=collect(u)
-    doc=textof(u) if source['status']=='200' else ''
-    key=flat(doc)
-    quote=r.get('quote')
-    match=bool(quote and flat(quote) in key)
-    found={}
-    for cat,rx in patterns.items():
-        m=rx.search(doc)
-        if m:
-            found[cat]=doc[m.start():m.end()][:90]
-    related=[]
-    if not match:
-        # Follow informational pages only. A name, snippet or keyword cannot decide a ballot.
-        links=source.get('rulePages',[])
-        if links:
-            i=(2*old.get('attempts',0))%len(links)
-            for link in (links[i:]+links[:i])[:2]:
-                page=collect(link)
-                body=textof(link) if page['status']=='200' else ''
-                related.append(dict(url=link,status=page['status'],digest=page.get('digest'),
-                    season=str(r['year']) in body,signals=[k for k,p in patterns.items() if p.search(body)]))
-    changes=bool(old.get('digest') and source.get('digest') and old['digest']!=source['digest'])
-    record=dict(id=r['id'],year=r['year'],outlet=r['outlet'],game=r['game'],url=u,
-        fetched=source['status'],at=now,attempts=old.get('attempts',0)+1,
-        digest=source.get('digest') or old.get('digest'),category=r['category'],
-        signals=found,yearFound=str(r['year']) in doc,gameFound=flat(r['game']) in key,
-        verifiedQuoteFound=match,contentChanged=changes,related=related)
-    if r.get('verified'):
-        record['state']='evidence-seen' if match and not changes else 'check-evidence'
-        if match:record['lastSeen']=now
-        elif old.get('lastSeen'):record['lastSeen']=old['lastSeen']
-    else:
-        signals=set(found).union(*(set(x['signals']) for x in related if x['season']))
-        record['state']='mixed-signals' if len(signals)>1 else 'candidate' if signals else 'pending'
-    days=30 if match else 7 if doc else min(14,2**min(record['attempts']-1,4))
-    record['next']=now+days*86400
-    return record
+def plan(records,registry,ledger):
+    known=set(registry['rules'])|set(ledger)
+    urls={url_id(u) for x in ledger.values() for u in x.get('urls',[])}
+    pending={}
+    for r in records:
+        key=r.get('ruleKey')
+        if not key:continue
+        if r.get('tries') or r.get('investigated') or r.get('searched') or r['status']!='pending':
+            known.add(key)
+            for u in [r.get('url'),r.get('candidate'),r.get('archive'),r.get('evidence'),*r.get('links',[]),*r.get('altURLs',[]),*r.get('searchPages',[])]:
+                if u:urls.add(url_id(u))
+        else:
+            pending.setdefault(key,[]).append(r)
+    jobs={}
+    for key,options in sorted(pending.items()):
+        if key in known:continue
+        eligible=[x for x in options if x.get('url','').startswith(('http://','https://'))]
+        if eligible:
+            jobs[key]=max(eligible,key=lambda x:(url_id(x['url']) not in urls,x['year'],x['id']))
+    return jobs,urls
 
-def main(seconds):
-    file=ROOT/'review.json'
-    seen=json.loads(file.read_bytes()) if file.exists() else {}
-    now=int(time.time())
+def run(records,registry,file,seconds):
+    ledger=json.loads(file.read_bytes()) if file.exists() else {}
+    jobs,visited=plan(records,registry,ledger)
     end=time.monotonic()+seconds
-    jobs=inventory()
-    def priority(r):
-        return (bool(r.get('attempted')),not bool(r.get('verified')),seen.get(r['id'],{}).get('next',0),-r['year'])
-    todo=sorted([r for k,r in jobs.items() if seen.get(k,{}).get('next',0)<=now],key=priority)
-    def handle(r):
-        if time.monotonic()>=end:return
-        return audit(r,seen.get(r['id'],{}),now)
-    count=0
-    with ThreadPoolExecutor(8) as pool:
-        for fut in as_completed([pool.submit(handle,r) for r in todo[:100]]):
-            x=fut.result()
-            if x:
-                seen[x['id']]=x
-                count+=1
-                if count%10==0:save(file,json.dumps(seen,ensure_ascii=False).encode())
-    save(file,json.dumps(seen,ensure_ascii=False).encode())
-    print('checked',count,'of',len(todo),'due',Counter(x['state'] for x in seen.values()))
+    for key,r in jobs.items():
+        if time.monotonic()>=end:break
+        url=r['url']
+        row={'record':r['id'],'at':int(time.time()),'state':'pending','urls':[],'pages':[]}
+        ledger[key]=row
+        candidates=[url]
+        for u in candidates:
+            if url_id(u) in visited or time.monotonic()>=end:continue
+            visited.add(url_id(u))
+            row['urls'].append(u)
+            write(file,ledger)
+            request_urls={u}
+            def redirect(next_url):
+                if next_url in request_urls:return False
+                request_urls.add(next_url)
+                norm=url_id(next_url)
+                if norm==url_id(u) and next_url!=u:
+                    # HTTP to HTTPS or adding a trailing slash during this same request.
+                    return True
+                if norm in visited:return False
+                visited.add(norm)
+                row['urls'].append(next_url)
+                write(file,ledger)
+                return True
+            source=collect(u,redirect_allowed=redirect)
+            doc=textof(u) if source['status']=='200' else ''
+            found=[c for c,rx in patterns.items() if rx.search(doc)]
+            row['pages'].append({'status':source['status'],'digest':source.get('digest'),'signals':found})
+            if u==url:
+                candidates.extend([l for l in source.get('rulePages',[]) if url_id(l) not in visited][:2])
+        if not row['urls']:row['state']='already-visited'
+        else:
+            signals={signal for p in row['pages'] for signal in p['signals']}
+            row['state']='mixed-signals' if len(signals)>1 else 'candidate' if signals else 'pending'
+        write(file,ledger)
+    if not file.exists():write(file,ledger)
+    print('unseen mechanisms',len(jobs),'ledger',len(ledger),'new requests',sum(len(ledger[k]['urls']) for k in jobs if k in ledger))
+    return ledger
 if __name__=='__main__':
-    main(int(sys.argv[1]) if len(sys.argv)>1 else 45)
+    run(inventory().values(),catalog(),ROOT/'discovery.json',int(sys.argv[1]) if len(sys.argv)>1 else 45)

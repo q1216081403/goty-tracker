@@ -283,11 +283,16 @@ function ruleText(a) {
  const r=a.rule;
  const label=r?t(r.category==='developer'?'developerChoice':r.category):'';
  const verified=!!r?.verified;
- const caption=verified?['已核实','已核實','Verified'][lang]:['待核实','待核實','Pending'][lang];
- const note=verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,
+ const inherited=r?.status==='inherited';
+ const caption=inherited?['规则继承','規則繼承','Inherited rule'][lang]:verified?['直接核实','直接核實','Direct evidence'][lang]:['待核实','待核實','Pending'][lang];
+ const note=inherited?[
+  ['沿用同一机构、同一奖项的规则，未单独核实本届。','沿用同一機構、同一獎項的規則，未單獨核實本屆。','This ballot uses an established rule. This edition was not independently checked.'][lang],
+  [r.sourceYear,['年规则依据','年規則依據','reference edition'][lang],r.sourceChecked].join(' · '),
+  r.voters,r.method,r.basis,r.quote?'“'+r.quote+'”':''].filter(Boolean).map(html).join('<br>'):
+  verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,
   r.quote?'“'+r.quote+'”':'',r.checked].filter(Boolean).map(html).join('<br>'):
   html(r?.reason || ['未取得当届规则','未取得當屆規則','Rules unavailable'][lang]);
- const evidence=verified?[...new Set([r.evidence,...(r.links||[])])].filter(x=>url(x)):[];
+ const evidence=(verified||inherited)?[...new Set([r.evidence,...(r.links||[])])].filter(x=>url(x)):[];
  const refs=evidence.map((link,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+url(link)+'">'+
    ['证据','證據','Evidence'][lang]+' '+(i+1)+' ↗</a>').join(' · ');
  return '<details style="white-space:normal;overflow-wrap:anywhere"><summary style="cursor:pointer">'+
