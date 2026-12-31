@@ -11,6 +11,8 @@ def compile_library():
     rows=inventory()
     decisions=bindings(ROOT)
     previous=json.loads((ROOT/'global-rules.json').read_bytes()) if (ROOT/'global-rules.json').exists() else {}
+    if previous.get('checkpoint'):
+        raise ValueError('Managed audit catalog. Use the local publish_sync.py preflight instead of replacing approved scopes.')
     db={'version':1,'bindings':dict(previous.get('bindings',{})),'aliases':dict(previous.get('aliases',{})),
         'periods':dict(previous.get('periods',{})),'rules':{},'sharedEvidence':{}}
     # For these entries a concrete award was identified separately from a generic label.

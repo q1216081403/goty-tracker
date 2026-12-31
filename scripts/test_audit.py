@@ -59,6 +59,11 @@ class ClassificationTests(unittest.TestCase):
         rows=inventory()
         decisions=bindings(ROOT)
         self.assertLessEqual(decisions.keys() & {k for k,a in decisions.items() if a.get("verified")},rows.keys())
+        db=catalog()
+        independent=json.loads((ROOT/'mechanism-evidence.json').read_bytes())
+        self.assertFalse({x['id'] for x in independent.values()} & rows.keys())
+        self.assertEqual(len(independent),len({x['id'] for x in independent.values()}))
+        references={**decisions,**{x['id']:x for x in independent.values()}}
         for k,r in rows.items():
             self.assertEqual(k,r['id'])
             if r.get("verified"):
@@ -69,11 +74,16 @@ class ClassificationTests(unittest.TestCase):
                 self.assertIsNone(r.get('verified'))
                 self.assertFalse(r.get('checked'))
                 self.assertEqual(r['category'],r['inherited'])
-                self.assertEqual(r['category'],decisions[r['sourceId']]['verified'])
+                self.assertEqual(r['category'],references[r['sourceId']]['verified'])
                 self.assertTrue(r['evidence'])
                 self.assertTrue(r['sourceChecked'])
+                self.assertEqual(db['rules'][r['ruleKey']]['sourceId'],r['sourceId'])
+                self.assertEqual(references[r['sourceId']]['ruleKey'],r['ruleKey'])
             else:
-                self.assertEqual(r["category"],r.get("prior",r["original"]))
+                self.assertEqual(r['status'],'pending')
+                self.assertIsNone(r["category"])
+                self.assertIsNone(r.get("inherited"))
+                self.assertIsNone(r.get("verified"))
                 self.assertTrue(r["reason"])
         season=json.loads((DATA/'seasons/era-2026.json').read_bytes())
         protect(season,decisions)
@@ -93,11 +103,39 @@ class ClassificationTests(unittest.TestCase):
             rules=json.loads((DATA/f"rules-{s['scope']}-{s['year']}.json").read_bytes())
             for g in s['games']:
                 total=0
-                for c in ('media','player','developer'):
-                    n=sum(v['category']==c for v in rules[g['id']])
+                for c in ('media','player','developer','pending'):
+                    n=sum((v['category'] or 'pending')==c for v in rules[g['id']])
                     total+=n
                     self.assertEqual(g[c+'Wins'],n)
                     self.assertAlmostEqual(g[c+'Share'],100*n/g['wins'],delta=.000051)
                     if n:self.assertEqual(g[c+'Rank'],1+sum(x[c+'Wins']>n for x in s['games']))
+                    else:self.assertNotIn(c+'Rank',g)
                 self.assertEqual(total,g['wins'])
+
+    def test_progress_from_unique_awards(self):
+        from collections import Counter
+        rows=inventory()
+        doc=json.loads((DATA/'index.json').read_bytes())
+        progress=doc['audit']
+        states=Counter(x['status'] for x in rows.values())
+        self.assertEqual(set(states)-{'verified','inherited','pending'},set())
+        self.assertEqual(progress['total'],len(rows))
+        self.assertEqual(progress['total'],sum(g['wins'] for s in doc['seasons'] for g in s['games']))
+        self.assertEqual(progress['direct'],states['verified'])
+        self.assertEqual(progress['inherited'],states['inherited'])
+        self.assertEqual(progress['pending'],states['pending'])
+        self.assertEqual(progress['covered'],len(rows)-states['pending'])
+        self.assertEqual(progress['percent'],round(100*progress['covered']/len(rows),4))
+        self.assertEqual(progress['version'],catalog()['checkpoint']['version'])
+
+    def test_scoped_results(self):
+        records=inventory()
+        self.assertEqual(records['7ebcb2035d42bd411b40']['category'],'media')
+        self.assertEqual(records['7ebcb2035d42bd411b40']['status'],'inherited')
+        for r in records.values():
+            if r['ruleKey'] in ('US/sxswgamingawards/advisory-2014','US/sxswgamingawards/attendees-2015','US/sxswgamingawards/online-2016'):
+                self.assertEqual(int(r['ruleKey'][-4:]),r['year'])
+            if r['status']=='pending':
+                self.assertFalse(r['evidence'])
+                self.assertFalse(r['checked'])
 

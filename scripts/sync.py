@@ -60,7 +60,7 @@ def read(path, default):
 def write(path, item):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    temp.write_bytes((json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
     temp.replace(path)
 
 
@@ -260,7 +260,14 @@ def choice_type(a, year):
 
 def build(records, status, current, now):
     from rules import review
-    review(records,choice_type,DATA,write)
+    reviewed = review(records,choice_type,DATA,write)
+    totals = sum(reviewed.values(), Counter())
+    covered = totals['verified'] + totals['inherited']
+    total = covered + totals['pending']
+    checkpoint = read(ROOT/'global-rules.json', {})['checkpoint']
+    audit = dict(checkpoint, total=total, covered=covered, direct=totals['verified'],
+                 inherited=totals['inherited'], pending=totals['pending'],
+                 percent=round(100*covered/total,4))
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
     wikidata = read(ROOT / "wikidata.json", {})
@@ -277,25 +284,25 @@ def build(records, status, current, now):
                     g[k] = value
             g.update({k: v for k, v in info.items() if v})
             g.update(season=record["year"], scope=record["scope"], total=record["total"], updated=record["updated"])
-            choices = [r['category'] for r in rules[g['id']]]
-            for kind in ("media", "developer", "player"):
+            choices = [r['category'] or 'pending' for r in rules[g['id']]]
+            for kind in ("media", "developer", "player", "pending"):
                 g[kind + "Wins"] = choices.count(kind)
                 g[kind + "Share"] = round(100*choices.count(kind)/g['wins'],4)
             g["developerRows"] = [i for i, kind in enumerate(choices) if kind == "developer"]
             games.append(g)
         summaries.append({**record, "games": games})
-        for kind in ("media", "developer", "player"):
+        for kind in ("media", "developer", "player", "pending"):
             participants=[g for g in games if g[kind+"Wins"]]
             rank(participants,lambda g: g[kind+"Wins"],kind+"Rank")
     games = [game for season in summaries for game in season["games"]]
     rank(games, lambda game: game["wins"], "historic")
     rank(games, lambda game: Fraction(game["wins"], game["total"]), "historicRate")
     if status or not (DATA / "index.json").exists():
-        write(DATA / "index.json", {"current": current, "status": public_status(status), "attempt": now,
+        write(DATA / "index.json", {"current": current, "status": public_status(status), "attempt": now, "audit":audit,
                                     "seasons": summaries, "bilibili": metadata.get("_bilibili", "")})
     else:
         old = read(DATA / "index.json", {})
-        write(DATA / "index.json", {**old, "status": public_status(old.get("status", {})), "seasons": summaries,
+        write(DATA / "index.json", {**old, "status": public_status(old.get("status", {})), "seasons": summaries, "audit":audit,
                                     "bilibili": metadata.get("_bilibili", "")})
 
 

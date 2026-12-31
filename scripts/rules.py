@@ -30,8 +30,20 @@ def review(records,legacy,data,write):
     base=data.parent.parent
     decisions=bindings(base)
     registry=catalog(base)
+    independent=json.loads((base/'mechanism-evidence.json').read_bytes())
+    if set(independent)!={k for k,r in registry['rules'].items() if not r['directIds']}:
+        raise ValueError('Mechanism-only source set differs from the published library')
+    if {uid for row in registry['rules'].values() for uid in row['directIds']} != set(decisions):
+        raise ValueError('Direct evidence missing from the published library')
     for key,entry in registry['rules'].items():
-        ref=decisions.get(entry['sourceId'],{})
+        ref=decisions.get(entry['sourceId'],{}) if entry['directIds'] else independent[key]
+        if not entry['directIds'] and (ref['sourceKind']!='mechanism' or not ref['id'].startswith('mechanism-')):
+            raise ValueError('Mechanism evidence cannot verify an individual award')
+        if ref['id']!=entry['sourceId'] or ref['ruleKey']!=key or not ref['checked'] or not ref['evidence'] or not ref['quote']:
+            raise ValueError('Mismatched review source: '+key)
+        for uid in entry['directIds']:
+            if decisions[uid]['ruleKey']!=key or decisions[uid]['verified']!=entry['category']:
+                raise ValueError('Direct evidence disagrees with the published library: '+uid)
         if not ref.get('verified') or entry['category']!=ref['verified'] or any(ref[field]!=entry[field] for field in ('quote','evidence','checked','year','method','voters')):
             raise ValueError('Stale rule reference, compile catalog before syncing: '+key)
     audit=json.loads((base/'audit-index.json').read_bytes())
@@ -52,26 +64,38 @@ def review(records,legacy,data,write):
                 r=dict(id=k,outlet=name,country=a.get('country') or (match[1] if match else None),year=year,
                        award=name,game=game['title'],original=old,verified=None,voters=None,method=None,
                        weight=None,summary=None,url=source,checked=None,status='pending',basis=None,confidence=None,
-                       reason='暂无可匹配的评选规则，沿用原分类',quote=None,evidence=None)
+                       reason='评选机制尚待核实，仅计入获奖总数。',quote=None,evidence=None)
                 r['ruleKey']=key_for({**a,'country':r['country']},year,k,registry)
                 if a.get('awardType') or a.get('ballotType'):
                     r['awardType']=a.get('awardType') or a['ballotType']
                 # Keep diagnostics in the internal index so phones only download presentation data.
-                r.update({f:stub[f] for f in ('original','prior','reason') if f in stub})
+                r.update({f:stub[f] for f in ('original','prior') if f in stub})
                 rule=decisions.get(k)
                 if rule:
                     if rule['year']!=year or rule['outlet']!=name or rule['url']!=source or rule['game']!=game['title']:
                         raise ValueError('Evidence mismatch: '+k)
-                    if k not in registry.get('sharedEvidence',{}):
-                        r.update(rule)
-                    if rule.get('verified') and k not in registry.get('sharedEvidence',{}):
-                        r.update(status='verified',reason=None)
+                    if r['ruleKey']!=rule['ruleKey']:
+                        raise ValueError('Direct ballot key differs from the frozen UID: '+k)
+                    r.update(rule)
+                    r.update(status='verified',reason=None)
                 resolve(r,registry)
+                r['country']=registry.get('countryLabels',{}).get(k,r['country'])
+                if r['status']=='inherited':
+                    proof=registry.get('bindingEvidence',{}).get(k)
+                    if proof:
+                        if proof['key']!=r['ruleKey']:
+                            raise ValueError('Wrong targeted ballot: '+k)
+                        r['bindingBasis']=proof['basis']
+                        r['links']=list(dict.fromkeys([*r.get('links',[]),*proof['links']]))
                 if r['status']=='pending' and not r['ruleKey'] and not rule:
                     r['reason']='同名奖项存在多种评选方式，无法确认此记录所属分项。'
-                r['category']=r['verified'] or r.get('inherited') or r.get('prior') or old
-                if r['category'] not in ('media','developer','player'):raise ValueError('Invalid award classification')
-                totals[r['category']]+=1
+                # Historical labels remain provenance, never a fallback for the published breakdown.
+                r['category']=r['verified'] or r.get('inherited')
+                if r['status']=='pending':
+                    if r['category'] is not None:raise ValueError('Pending record was classified')
+                elif r['category'] not in ('media','developer','player'):
+                    raise ValueError('Invalid award classification')
+                totals[r['status']]+=1
                 entries.append(r)
             assert len(entries)==game['wins']
         write(data/f"rules-{season['scope']}-{year}.json",rows)

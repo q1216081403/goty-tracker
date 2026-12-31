@@ -1,5 +1,11 @@
 'use strict';
 const words = {
+ audit:['全站分类进度','全站分類進度','Classification progress'],
+ classified:['已核实','已核實','Classified'],
+ awaiting:['待核实','待核實','Pending'],
+ updatedRules:['分类更新','分類更新','Rules updated'],
+ allTypes:['全部奖项','全部獎項','All awards'],
+ auditNote:['奖项分类仍在持续核实，分项统计可能更新，原始年度获奖总数不受影响。','獎項分類仍在持續核實，分項統計可能更新，原始年度獲獎總數不受影響。','Classification is ongoing. Category counts may change. Annual totals stay the same.'],
  awardSplit:['奖项构成','獎項構成','Award breakdown'],
  developerChoice:['开发者选择','開發者選擇','Developers’ choice'],
  brand:['次元裂痕','次元裂痕','Rift'],year:['年度榜','年度榜','Seasons'],history:['历史榜','歷史榜','All time'],champions:['历年冠军','歷年冠軍','Champions'],
@@ -41,6 +47,24 @@ let picks = stored('picks', []);
 let db, route, displayed = [], token = 0;
 const details = {};
 const t = key => words[key][lang];
+const ballotLabel = key => t(key==='developer'?'developerChoice':key==='pending'?'awaiting':key);
+const ballotTypes = ['media','player','developer','pending'];
+function auditNote() {
+ const a=db.audit;
+ if(!a)return '';
+ const fmt=n=>n.toLocaleString('en-US');
+ return '<aside class="audit-note" data-audit="'+html(a.version)+'"><div><strong>'+t('audit')+' · '+percent(a.percent)+'</strong><span>'+
+  t('classified')+' '+fmt(a.covered)+' / '+fmt(a.total)+'</span><span>'+t('awaiting')+' '+fmt(a.pending)+'</span><time datetime="'+html(a.updated)+'">'+
+  t('updatedRules')+' · '+html(time(a.updated))+'</time></div><p>'+t('auditNote')+'</p></aside>';
+}
+function ballotPicker(){
+ return '<select id="ballot" aria-label="'+t('awardSplit')+'"><option value="">'+t('allTypes')+'</option>'+
+  ballotTypes.map(k=>'<option value="'+k+'">'+ballotLabel(k)+'</option>').join('')+'</select>';
+}
+function matchesBallot(a){
+ const filter=el('ballot').value;
+ return !filter || (a.rule && (a.rule.category || a.rule.status)===filter);
+}
 const name = g => (lang === 0 && g.zh) || (lang === 1 && g.tw) || g.title;
 const percent = n => Number(n).toFixed(2) + '%';
 const time = value => value ? new Date(value).toLocaleString(document.documentElement.lang) : '—';
@@ -71,19 +95,20 @@ const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span
 const choiceCounts = g => {
  return {player: g.playerWins ?? '—', media: g.mediaWins ?? '—'};
 };
-const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('developerChoice',g.developerWins ?? '—') + stat('total',g.total) + '</div>'; };
+const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('developerChoice',g.developerWins ?? '—') + stat('awaiting',g.pendingWins ?? '—') + stat('total',g.total) + '</div>'; };
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
 const preferred = year => seasonFor(year,'era') || seasonFor(year,'meta');
-const fetchData = path => fetch('data/' + path).then(r => {
+const fetchData = path => fetch('data/' + path, {cache:'no-cache'}).then(r => {
  if (!r.ok) throw new Error('HTTP ' + r.status);
  return r.json();
 });
 function loadSeason(s) {
  const k = s.scope + '-' + s.year;
- if (!details[k]) details[k] = Promise.all([fetchData('seasons/' + k + '.json'),fetchData('rules-'+k+'.json').catch(()=>({}))]).then(([s,r])=>{
+ if (!details[k]) details[k] = Promise.all([fetchData('seasons/' + k + '.json'),fetchData('rules-'+k+'.json')]).then(([s,r])=>{
   for(const g of s.games) g.awards.forEach((a,i)=>{
    const rule=r[g.id]?.[i];
-   if(rule && rule.url===a.url && rule.outlet===a.outlet) a.rule=rule;
+   if(!rule || rule.url!==a.url || rule.outlet!==a.outlet) throw new Error('Season version mismatch');
+   a.rule=rule;
   });
   return s;
  }).catch(error => { delete details[k]; throw error; });
@@ -121,10 +146,12 @@ function list(games, mode = 'year') {
 function wireList(games) {
  const listing = el('listing');
  const field = listing.dataset.field;
- for(const k of ['media','player','developer']) el('sort').add(new Option(t(k==='developer'?'developerChoice':k),k));
+ for(const k of ballotTypes) el('sort').add(new Option(ballotLabel(k),k));
+ listing.insertAdjacentHTML('beforebegin',auditNote());
  const note=document.createElement('p');
  note.className='muted';
- note.textContent=['分类占比按该游戏获奖数计算。开发者选择包含 Fami通式受邀业内人士与名人综合评选。待核实项沿用原分类。','分類佔比以該遊戲獲獎數計算。開發者選擇含受邀業界人士與名人評選。待核實項沿用原分類。','Shares use each game’s wins. Developer awards include invited industry and celebrity panels. Pending entries retain prior labels.'][lang];
+ note.classList.add('audit-method');
+ note.textContent=['分类占比按该游戏获奖总数计算。开发者选择包含 Fami通式受邀行业人士与名人综合评选。','分類佔比以該遊戲獲獎總數計算。開發者選擇含 Fami通式受邀業界人士與名人評選。','Shares use all wins for each game. Developer awards include Famitsu-style panels of invited industry figures and guests.'][lang];
  listing.before(note);
  const draw = () => {
   const query = el('search').value.trim().toLowerCase();
@@ -140,7 +167,7 @@ function wireList(games) {
   displayed = ordered.filter(g=>match(g,query));
   el('share').onclick = () => share(places,metric ? null : order);
   el('sharebox').replaceChildren();
-  const type=metric ? t('count') : t(order==='developer'?'developerChoice':order);
+  const type=metric ? t('count') : ballotLabel(order);
   listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + type +
    '</span><span>' + (metric?t('rate'):['分类占比','分類佔比','Share of wins'][lang]) + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
@@ -148,7 +175,8 @@ function wireList(games) {
     const split = [
      ['media', counts.media],
      ['player', counts.player],
-     ['developerChoice', g.developerWins ?? '—']
+     ['developerChoice', g.developerWins ?? '—'],
+     ['awaiting', g.pendingWins ?? '—']
     ].map(([label, value]) => '<span><span>' + t(label) + '</span><b>' + value + '</b></span>').join('');
     return '<div class="row"><span class="num rank ' + (places.get(g) <= 3 ? 'podium' : '') + '">' + places.get(g) +
     '</span><a class="game" href="' + gameLink(g) + '">' + image(g,'thumb') + '<div><b>' + awardName(g) +
@@ -184,7 +212,7 @@ function share(places,kind) {
  ctx.font = 'bold 31px sans-serif';
  ctx.fillText('✦ ' + t('brand') + ' GOTY Tracker',35,50);
  ctx.font = '16px sans-serif';
- ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + (kind ? t(kind==='developer'?'developerChoice':kind)+' · ' : '') + t('topTen'),35,83);
+ ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + (kind ? ballotLabel(kind)+' · ' : '') + t('topTen'),35,83);
  rows.forEach((g,index) => {
   const y = 127 + index * 52;
   ctx.fillStyle = '#262a32';
@@ -281,17 +309,17 @@ function compare() {
 }
 function ruleText(a) {
  const r=a.rule;
- const label=r?t(r.category==='developer'?'developerChoice':r.category):'';
+ const label=r?.category?ballotLabel(r.category):'';
  const verified=!!r?.verified;
  const inherited=r?.status==='inherited';
  const caption=inherited?['规则继承','規則繼承','Inherited rule'][lang]:verified?['直接核实','直接核實','Direct evidence'][lang]:['待核实','待核實','Pending'][lang];
  const note=inherited?[
   ['沿用同一机构、同一奖项的规则，未单独核实本届。','沿用同一機構、同一獎項的規則，未單獨核實本屆。','This ballot uses an established rule. This edition was not independently checked.'][lang],
-  [r.sourceYear,['年规则依据','年規則依據','reference edition'][lang],r.sourceChecked].join(' · '),
-  r.voters,r.method,r.basis,r.quote?'“'+r.quote+'”':''].filter(Boolean).map(html).join('<br>'):
+  [r.sourceYear,['规则依据','規則依據','Rule checked'][lang],r.sourceChecked].filter(Boolean).join(' · '),
+  r.voters,r.method,r.basis,r.bindingBasis,r.quote?'“'+r.quote+'”':''].filter(Boolean).map(html).join('<br>'):
   verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,
   r.quote?'“'+r.quote+'”':'',r.checked].filter(Boolean).map(html).join('<br>'):
-  html(r?.reason || ['未取得当届规则','未取得當屆規則','Rules unavailable'][lang]);
+  html(['评选机制尚待核实，仅计入获奖总数。','評選機制尚待核實，僅計入獲獎總數。','Voting rules are pending review. Included in overall wins only.'][lang]);
  const evidence=(verified||inherited)?[...new Set([r.evidence,...(r.links||[])])].filter(x=>url(x)):[];
  const refs=evidence.map((link,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+url(link)+'">'+
    ['证据','證據','Evidence'][lang]+' '+(i+1)+' ↗</a>').join(' · ');
@@ -300,6 +328,7 @@ function ruleText(a) {
   '</summary><small class="muted">'+note+'</small>'+(refs?'<br>'+refs:'')+'</details>';
 }
 function awardRows(items) {
+ if (!items.length) return '<p class="empty">'+t('empty')+'</p>';
  return items.map(item => '<div class="outlet"><span><b>' + html(item.a.outlet) + '</b> <small class="muted">' + html(item.a.country) +
  (!item.a.rule && (item.g.developerRows || []).includes(item.index) ? ' · ' + t('developerChoice') : '') +
  '</small><br><a href="' + gameLink(item.g) + '">' + awardName(item.g) + '</a>'+ruleText(item.a)+'</span><span>' +
@@ -319,12 +348,15 @@ async function gameDetail(scope, year, id, version) {
  '</div><dl class="detail-meta">' + facts.map(([label,value]) => '<div><dt>' + t(label) + '</dt><dd>' + html(value || '—') +
  '</dd></div>').join('') + '</dl>' +
  '<div id="game-trend"></div><div class="section-head"><h2>' + t('sources') +
- '</h2></div><div class="panel" id="awards">' + t('pending') + '</div>';
+ '</h2>'+ballotPicker()+'</div><div class="panel" id="awards">' + t('pending') + '</div>';
  showGameTrend(g, version);
  try {
   const detail = await loadSeason(s);
   if (version !== token) return;
-  el('awards').innerHTML = awardRows(detail.games.find(x => x.id === id).awards.map((a,index) => ({a,g,index})));
+  const items=detail.games.find(x=>x.id===id).awards.map((a,index)=>({a,g,index}));
+  const draw=()=>{el('awards').innerHTML=awardRows(items.filter(({a})=>matchesBallot(a)));};
+  el('ballot').onchange=draw;
+  draw();
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
 }
 async function sources(year, version) {
@@ -332,7 +364,7 @@ async function sources(year, version) {
  const options = db.seasons.slice().sort((a,b) => b.year-a.year || a.scope.localeCompare(b.scope));
  el('main').innerHTML = heading('sources') + '<div class="tools"><select id="source-year" aria-label="' + t('origin') + '">' +
  options.map(s => '<option value="' + s.year + '"' + (s === season ? ' selected' : '') + '>' + s.year + '</option>').join('') + '</select><input type="search" id="outlet" aria-label="' + t('outlet') +
- '" placeholder="' + t('outlet') + '"></div>' + '<div class="panel" id="awards">' + t('pending') + '</div>';
+ '" placeholder="' + t('outlet') + '">'+ballotPicker()+'</div>' + auditNote()+'<div class="panel" id="awards">' + t('pending') + '</div>';
  el('source-year').onchange = event => { location.hash = '#sources/' + event.target.value; };
  if (!season) return;
  try {
@@ -345,9 +377,10 @@ async function sources(year, version) {
    .sort((a,b) => a.a.outlet.localeCompare(b.a.outlet));
   const draw = () => {
    const q = el('outlet').value.trim().toLowerCase();
-   el('awards').innerHTML = awardRows(items.filter(({a}) => (a.outlet + ' ' + a.country).toLowerCase().includes(q)));
+   el('awards').innerHTML = awardRows(items.filter(({a}) => matchesBallot(a) && (a.outlet + ' ' + a.country).toLowerCase().includes(q)));
   };
   el('outlet').oninput = draw;
+  el('ballot').onchange = draw;
   draw();
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
 }

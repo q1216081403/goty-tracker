@@ -76,6 +76,8 @@ def catalog(root=ROOT):
     return reg
 
 def key_for(a,year,uid,reg):
+    if uid in reg.get('awaitingIdentity',{}):
+        return None
     key=reg.get('bindings',{}).get(uid,identity(a))
     if not key:return None
     key=reg.get('aliases',{}).get(key,key)
@@ -88,9 +90,11 @@ def resolve(r,reg):
     if not key or r.get('status')=='verified':return
     entry=reg['rules'].get(key)
     if not entry:return
+    if key in reg.get('limited',{}) and r.get('id') not in reg['limited'][key]:
+        return
     r.update(status='inherited',inherited=entry['category'],sourceId=entry['sourceId'],
              sourceYear=entry['year'],sourceChecked=entry['checked'],evidence=entry['evidence'],
              quote=entry['quote'],basis=entry['basis'],voters=entry['voters'],method=entry['method'],
              summary=entry['summary'],confidence=entry['confidence'],weight=None,verified=None,checked=None,
-             reason=None,links=[])
+             reason=None,links=entry.get('links',[]))
 
