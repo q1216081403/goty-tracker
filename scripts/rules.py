@@ -46,10 +46,14 @@ def review(records,legacy,data,write):
                 raise ValueError('Direct evidence disagrees with the published library: '+uid)
         if not ref.get('verified') or entry['category']!=ref['verified'] or any(ref[field]!=entry[field] for field in ('quote','evidence','checked','year','method','voters')):
             raise ValueError('Stale rule reference, compile catalog before syncing: '+key)
+    annual=registry['annual']
+    held=registry['heldEvidence']
+    if set(annual)&set(held):raise ValueError('Conflicting annual evidence')
     audit=json.loads((base/'audit-index.json').read_bytes())
     report={}
     for season in records:
         protect(season,decisions)
+        protect(season,annual)
         year=season['year']
         rows={}
         totals=Counter()
@@ -71,14 +75,20 @@ def review(records,legacy,data,write):
                 # Keep diagnostics in the internal index so phones only download presentation data.
                 r.update({f:stub[f] for f in ('original','prior') if f in stub})
                 rule=decisions.get(k)
-                if rule:
+                if k in annual:
+                    exact=annual[k]
+                    if any(exact[f]!=r[f] for f in ('game','year','outlet')) or not all(
+                        exact.get(f) for f in ('verified','checked','evidence','quote','voters','method','summary')):
+                        raise ValueError('Incomplete or misplaced annual decision: '+k)
+                    r.update(exact,status='verified',reason=None,annualEvidence=True)
+                elif rule and k not in held:
                     if rule['year']!=year or rule['outlet']!=name or rule['url']!=source or rule['game']!=game['title']:
                         raise ValueError('Evidence mismatch: '+k)
                     if r['ruleKey']!=rule['ruleKey']:
                         raise ValueError('Direct ballot key differs from the frozen UID: '+k)
                     r.update(rule)
                     r.update(status='verified',reason=None)
-                resolve(r,registry)
+                if k not in held:resolve(r,registry)
                 r['country']=registry.get('countryLabels',{}).get(k,r['country'])
                 if r['status']=='inherited':
                     proof=registry.get('bindingEvidence',{}).get(k)
@@ -89,8 +99,18 @@ def review(records,legacy,data,write):
                         r['links']=list(dict.fromkeys([*r.get('links',[]),*proof['links']]))
                 if r['status']=='pending' and not r['ruleKey'] and not rule:
                     r['reason']='同名奖项存在多种评选方式，无法确认此记录所属分项。'
-                # Historical labels remain provenance, never a fallback for the published breakdown.
+                # Evidence always takes precedence. Projections never produce evidence or rules.
                 r['category']=r['verified'] or r.get('inherited')
+                if r['status']=='pending':
+                    fallback=registry.get('provisional',{}).get(k)
+                    if fallback is not None:
+                        if set(fallback)!={'category','status','reason'} or fallback['status'] not in ('pending','historical','preliminary'):
+                            raise ValueError('Invalid provisional record: '+k)
+                        r.update(fallback)
+                    elif a.get('playerChoice') or (r['ruleKey'] or '').endswith('/audience'):
+                        r.update(status='preliminary',category='player',reason='原始记录标示为读者或玩家选择，待核实。')
+                    elif (r['ruleKey'] or '').endswith(('/editorial','/critics')):
+                        r.update(status='preliminary',category='media',reason='原始记录标示为编辑或评论者选择，待核实。')
                 if r['status']=='pending':
                     if r['category'] is not None:raise ValueError('Pending record was classified')
                 elif r['category'] not in ('media','developer','player'):

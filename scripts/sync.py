@@ -263,10 +263,14 @@ def build(records, status, current, now):
     reviewed = review(records,choice_type,DATA,write)
     totals = sum(reviewed.values(), Counter())
     covered = totals['verified'] + totals['inherited']
-    total = covered + totals['pending']
+    total = sum(totals.values())
+    classified = total - totals['pending']
     checkpoint = read(ROOT/'global-rules.json', {})['checkpoint']
     audit = dict(checkpoint, total=total, covered=covered, direct=totals['verified'],
                  inherited=totals['inherited'], pending=totals['pending'],
+                 historical=totals['historical'], preliminary=totals['preliminary'],
+                 classified=classified, classificationPercent=round(100*classified/total,4),
+                 directPercent=round(100*totals['verified']/total,4),
                  percent=round(100*covered/total,4))
     metadata = read(ROOT / "metadata.json", {})
     steam = read(ROOT / "steam.json", {})
@@ -274,6 +278,10 @@ def build(records, status, current, now):
     summaries = []
     for record in records:
         rules = read(DATA/f"rules-{record['scope']}-{record['year']}.json", {})
+        # One record per winning game, including each tied recipient. Keep the
+        # upstream annual denominator exclusively for overall win rates.
+        counts = Counter(r['category'] or 'pending' for group in rules.values() for r in group)
+        denominators = {k:counts[k] for k in ('media','player','developer','pending')}
         games = []
         for original in record["games"]:
             g = {k: v for k, v in original.items() if k != "awards"}
@@ -287,10 +295,10 @@ def build(records, status, current, now):
             choices = [r['category'] or 'pending' for r in rules[g['id']]]
             for kind in ("media", "developer", "player", "pending"):
                 g[kind + "Wins"] = choices.count(kind)
-                g[kind + "Share"] = round(100*choices.count(kind)/g['wins'],4)
+                g[kind + "Share"] = round(100*choices.count(kind)/counts[kind],4) if counts[kind] else None
             g["developerRows"] = [i for i, kind in enumerate(choices) if kind == "developer"]
             games.append(g)
-        summaries.append({**record, "games": games})
+        summaries.append({**record, "games": games, "categoryTotals": denominators})
         for kind in ("media", "developer", "player", "pending"):
             participants=[g for g in games if g[kind+"Wins"]]
             rank(participants,lambda g: g[kind+"Wins"],kind+"Rank")
@@ -332,6 +340,7 @@ def main():
                 record = season(scope, year, old, now)
                 from rules import protect,bindings
                 protect(record,bindings(ROOT))
+                protect(record,read(ROOT/'global-rules.json', {})['annual'])
                 if record != old:
                     stamp = hashlib.sha256(json.dumps(record["games"], ensure_ascii=False).encode()).hexdigest()[:16]
                     snapshot = ROOT / "snapshots" / code / f"{stamp}.json"

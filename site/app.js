@@ -1,11 +1,16 @@
 'use strict';
 const words = {
  audit:['全站分类进度','全站分類進度','Classification progress'],
- classified:['已核实','已核實','Classified'],
- awaiting:['待核实','待核實','Pending'],
+ classified:['已分类','已分類','Classified'],
+ awaiting:['待确认','待確認','Unclassified'],
+ direct:['直接核实','直接核實','Direct evidence'],
+ provisional:['暂定','暫定','Provisional'],
+ historyLabel:['历史分类','歷史分類','Historical label'],
+ preliminary:['初步判断','初步判斷','Preliminary'],
+ typeRate:['分类获奖率','分類獲獎率','Category share'],
  updatedRules:['分类更新','分類更新','Rules updated'],
  allTypes:['全部奖项','全部獎項','All awards'],
- auditNote:['奖项分类仍在持续核实，分项统计可能更新，原始年度获奖总数不受影响。','獎項分類仍在持續核實，分項統計可能更新，原始年度獲獎總數不受影響。','Classification is ongoing. Category counts may change. Annual totals stay the same.'],
+ auditNote:['分项含历史分类与初步判断，仍在核实，后续调整不影响年度总数。','分項含歷史分類與初步判斷，仍在核實，後續調整不影響年度總數。','Counts include historical and preliminary labels under review. Annual totals stay the same.'],
  awardSplit:['奖项构成','獎項構成','Award breakdown'],
  developerChoice:['开发者选择','開發者選擇','Developers’ choice'],
  brand:['次元裂痕','次元裂痕','Rift'],year:['年度榜','年度榜','Seasons'],history:['历史榜','歷史榜','All time'],champions:['历年冠军','歷年冠軍','Champions'],
@@ -53,8 +58,9 @@ function auditNote() {
  const a=db.audit;
  if(!a)return '';
  const fmt=n=>n.toLocaleString('en-US');
- return '<aside class="audit-note" data-audit="'+html(a.version)+'"><div><strong>'+t('audit')+' · '+percent(a.percent)+'</strong><span>'+
-  t('classified')+' '+fmt(a.covered)+' / '+fmt(a.total)+'</span><span>'+t('awaiting')+' '+fmt(a.pending)+'</span><time datetime="'+html(a.updated)+'">'+
+ return '<aside class="audit-note" data-audit="'+html(a.version)+'"><div><strong>'+t('audit')+' · '+percent(a.classificationPercent)+'</strong><span>'+
+  t('classified')+' '+fmt(a.classified)+' / '+fmt(a.total)+'</span><span>'+t('direct')+' '+fmt(a.direct)+'</span><span>'+
+  t('provisional')+' '+fmt(a.historical+a.preliminary)+'</span><span>'+t('awaiting')+' '+fmt(a.pending)+'</span><time datetime="'+html(a.updated)+'">'+
   t('updatedRules')+' · '+html(time(a.updated))+'</time></div><p>'+t('auditNote')+'</p></aside>';
 }
 function ballotPicker(){
@@ -63,10 +69,10 @@ function ballotPicker(){
 }
 function matchesBallot(a){
  const filter=el('ballot').value;
- return !filter || (a.rule && (a.rule.category || a.rule.status)===filter);
+ return !filter || (a.rule && (a.rule.category || 'pending')===filter);
 }
 const name = g => (lang === 0 && g.zh) || (lang === 1 && g.tw) || g.title;
-const percent = n => Number(n).toFixed(2) + '%';
+const percent = n => n==null?'—':Number(n).toFixed(2) + '%';
 const time = value => value ? new Date(value).toLocaleString(document.documentElement.lang) : '—';
 const all = () => db.seasons.flatMap(s => s.games);
 const gameKey = g => [g.scope, g.season, g.id].join('/');
@@ -95,7 +101,17 @@ const stat = (label, value) => '<span><b>' + value + '</b>' + t(label) + '</span
 const choiceCounts = g => {
  return {player: g.playerWins ?? '—', media: g.mediaWins ?? '—'};
 };
-const metricSet = g => { const c = choiceCounts(g); return '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) + stat('media',c.media) + stat('player',c.player) + stat('developerChoice',g.developerWins ?? '—') + stat('awaiting',g.pendingWins ?? '—') + stat('total',g.total) + '</div>'; };
+const metricSet = g => '<div class="metrics">' + stat('count',g.wins) + stat('rate',percent(g.rate)) +
+ ballotTypes.map(k=>'<span data-category="'+k+'"><b>'+g[k+'Wins']+'</b>'+ballotLabel(k)+
+ (k==='pending'?'':'<small>'+percent(g[k+'Share'])+'</small>')+'</span>').join('')+stat('total',g.total)+'</div>';
+function categoryNote(totals,history=false) {
+ const scope=history?['历年','歷年','all seasons'][lang]:['当年','當年','this season'][lang];
+ const formula=['分类获奖率 = 游戏该类获奖数 ÷ '+scope+'同类获奖记录总数。并列各计一条。',
+  '分類獲獎率 = 遊戲該類獲獎數 ÷ '+scope+'同類獲獎紀錄總數。並列各計一條。',
+  'Category share = game wins in that category ÷ all wins in that category for '+scope+'. Each tied winner counts separately.'][lang];
+ const industry=['开发者选择含 Fami通式受邀业界人士综合评选。','開發者選擇含 Fami通式受邀業界人士綜合評選。','Developer choice includes Famitsu-style votes by invited industry figures.'][lang];
+ return '<strong class="category-totals">'+ballotTypes.map(k=>ballotLabel(k)+' '+totals[k]).join(' · ')+'</strong><br>'+formula+' '+industry;
+}
 const seasonFor = (year, scope) => db.seasons.find(s => s.year === year && s.scope === scope);
 const preferred = year => seasonFor(year,'era') || seasonFor(year,'meta');
 const fetchData = path => fetch('data/' + path, {cache:'no-cache'}).then(r => {
@@ -151,7 +167,15 @@ function wireList(games) {
  const note=document.createElement('p');
  note.className='muted';
  note.classList.add('audit-method');
- note.textContent=['分类占比按该游戏获奖总数计算。开发者选择包含 Fami通式受邀行业人士与名人综合评选。','分類佔比以該遊戲獲獎總數計算。開發者選擇含 Fami通式受邀業界人士與名人評選。','Shares use all wins for each game. Developer awards include Famitsu-style panels of invited industry figures and guests.'][lang];
+ const history=field!=='rank';
+ const totals=Object.fromEntries(ballotTypes.map(k=>[k,games.reduce((sum,g)=>sum+g[k+'Wins'],0)]));
+ // Preserve annual rows for details, comparison and the overall standings.
+ if(history)games=games.map(g=>{
+  const copy={...g};
+  for(const k of ballotTypes)copy[k+'Share']=totals[k]?Number((100*g[k+'Wins']/totals[k]).toFixed(4)):null;
+  return copy;
+ });
+ note.innerHTML=categoryNote(totals,history);
  listing.before(note);
  const draw = () => {
   const query = el('search').value.trim().toLowerCase();
@@ -165,11 +189,11 @@ function wireList(games) {
    return [g,metric?g[field]:place];
   }));
   displayed = ordered.filter(g=>match(g,query));
-  el('share').onclick = () => share(places,metric ? null : order);
+  el('share').onclick = () => share(places,metric ? null : order,history);
   el('sharebox').replaceChildren();
   const type=metric ? t('count') : ballotLabel(order);
   listing.innerHTML = '<div class="row head"><span>#</span><span>' + t('game') + '</span><span>' + type +
-   '</span><span>' + (metric?t('rate'):['分类占比','分類佔比','Share of wins'][lang]) + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
+   '</span><span>' + (metric?t('rate'):t('typeRate')) + '</span><span>' + t('awardSplit') + '</span><span></span></div>' + (displayed.length ? displayed.map(g => {
     const chosen = picks.includes(gameKey(g));
     const counts = choiceCounts(g);
     const split = [
@@ -199,7 +223,7 @@ function wireList(games) {
  };
  draw();
 }
-function share(places,kind) {
+function share(places,kind,history) {
  const rows = displayed.slice(0,10);
  if (!rows.length) return;
  const canvas = document.createElement('canvas');
@@ -212,7 +236,7 @@ function share(places,kind) {
  ctx.font = 'bold 31px sans-serif';
  ctx.fillText('✦ ' + t('brand') + ' GOTY Tracker',35,50);
  ctx.font = '16px sans-serif';
- ctx.fillText((new Set(rows.map(g => g.season)).size === 1 ? rows[0].season : t('history')) + ' / ' + (kind ? ballotLabel(kind)+' · ' : '') + t('topTen'),35,83);
+ ctx.fillText((history ? t('history') : rows[0].season) + ' / ' + (kind ? ballotLabel(kind)+' · ' : '') + t('topTen'),35,83);
  rows.forEach((g,index) => {
   const y = 127 + index * 52;
   ctx.fillStyle = '#262a32';
@@ -236,6 +260,7 @@ function share(places,kind) {
   if (navigator.canShare({files:[file]})) navigator.share({files:[file],title:'GOTY Tracker'}).catch(() => {});
  },'image/png');
 }
+const latestYear=()=>Math.max(...db.seasons.filter(s=>s.games.length).map(s=>s.year));
 function showYear(year) {
  const season = preferred(year);
  const tabs = Array.from({length: Math.max(1, db.current - 2013)}, (_,i) => db.current-i).map(y =>
@@ -312,14 +337,16 @@ function ruleText(a) {
  const label=r?.category?ballotLabel(r.category):'';
  const verified=!!r?.verified;
  const inherited=r?.status==='inherited';
- const caption=inherited?['规则继承','規則繼承','Inherited rule'][lang]:verified?['直接核实','直接核實','Direct evidence'][lang]:['待核实','待核實','Pending'][lang];
+ const caption=inherited?['规则继承','規則繼承','Inherited rule'][lang]:verified?t('direct'):
+  r?.status==='historical'?t('historyLabel'):r?.status==='preliminary'?t('preliminary'):t('awaiting');
  const note=inherited?[
   ['沿用同一机构、同一奖项的规则，未单独核实本届。','沿用同一機構、同一獎項的規則，未單獨核實本屆。','This ballot uses an established rule. This edition was not independently checked.'][lang],
   [r.sourceYear,['规则依据','規則依據','Rule checked'][lang],r.sourceChecked].filter(Boolean).join(' · '),
   r.voters,r.method,r.basis,r.bindingBasis,r.quote?'“'+r.quote+'”':''].filter(Boolean).map(html).join('<br>'):
   verified?[r.award,r.voters,r.method,r.weight,r.summary,r.basis,
   r.quote?'“'+r.quote+'”':'',r.checked].filter(Boolean).map(html).join('<br>'):
-  html(['评选机制尚待核实，仅计入获奖总数。','評選機制尚待核實，僅計入獲獎總數。','Voting rules are pending review. Included in overall wins only.'][lang]);
+  html(!r?.category?['类别待确认，仍计入总数。','類別待確認，仍計入總數。','Unclassified. Included in overall totals.'][lang]:
+   [r.reason||'暂定分类，评选方式待核实。','暫列此類，評選方式仍待核實。','Included provisionally. Voting rules are under review.'][lang]);
  const evidence=(verified||inherited)?[...new Set([r.evidence,...(r.links||[])])].filter(x=>url(x)):[];
  const refs=evidence.map((link,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+url(link)+'">'+
    ['证据','證據','Evidence'][lang]+' '+(i+1)+' ↗</a>').join(' · ');
@@ -347,7 +374,7 @@ async function gameDetail(scope, year, id, version) {
  el('main').innerHTML = '<a href="' + routeLink('year',year) + '">← ' + t('back') + '</a><div class="stack">' + hero(g,true) +
  '</div><dl class="detail-meta">' + facts.map(([label,value]) => '<div><dt>' + t(label) + '</dt><dd>' + html(value || '—') +
  '</dd></div>').join('') + '</dl>' +
- '<div id="game-trend"></div><div class="section-head"><h2>' + t('sources') +
+ '<p class="audit-method">'+categoryNote(s.categoryTotals)+'</p><div id="game-trend"></div><div class="section-head"><h2>' + t('sources') +
  '</h2>'+ballotPicker()+'</div><div class="panel" id="awards">' + t('pending') + '</div>';
  showGameTrend(g, version);
  try {
@@ -360,7 +387,7 @@ async function gameDetail(scope, year, id, version) {
  } catch (_) { if (version === token) el('awards').textContent = t('error'); }
 }
 async function sources(year, version) {
- const season = preferred(year) || preferred(db.current) || db.seasons[0];
+ const season = preferred(year) || preferred(latestYear());
  const options = db.seasons.slice().sort((a,b) => b.year-a.year || a.scope.localeCompare(b.scope));
  el('main').innerHTML = heading('sources') + '<div class="tools"><select id="source-year" aria-label="' + t('origin') + '">' +
  options.map(s => '<option value="' + s.year + '"' + (s === season ? ' selected' : '') + '>' + s.year + '</option>').join('') + '</select><input type="search" id="outlet" aria-label="' + t('outlet') +
@@ -425,7 +452,7 @@ function render() {
  else if (page === 'sources') sources(Number(second || first), version);
  else {
   if (page === 'year' && second) window.history.replaceState(null,'',routeLink('year',Number(first) || db.current));
-  showYear(Number(first) || db.current);
+  showYear(Number(first) || latestYear());
  }
 
 }

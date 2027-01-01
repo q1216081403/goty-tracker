@@ -64,10 +64,17 @@ class ClassificationTests(unittest.TestCase):
         self.assertFalse({x['id'] for x in independent.values()} & rows.keys())
         self.assertEqual(len(independent),len({x['id'] for x in independent.values()}))
         references={**decisions,**{x['id']:x for x in independent.values()}}
+        self.assertEqual({k for k,v in rows.items() if v['status']=='verified'},
+                         (set(decisions)|set(db['annual']))-set(db['heldEvidence']))
         for k,r in rows.items():
             self.assertEqual(k,r['id'])
             if r.get("verified"):
-                self.assertEqual(r["category"],decisions[k]["verified"])
+                proof=db['annual'].get(k) or decisions[k]
+                self.assertEqual(r["category"],proof["verified"])
+                self.assertNotIn(k,db['heldEvidence'])
+                self.assertEqual(r['year'],proof['year'])
+                self.assertEqual(r['quote'],proof['quote'])
+                self.assertEqual(r['evidence'],proof['evidence'])
                 self.assertTrue(r["evidence"].startswith(("https://","http://")))
                 self.assertTrue(r["quote"])
             elif r['status']=='inherited':
@@ -80,8 +87,15 @@ class ClassificationTests(unittest.TestCase):
                 self.assertEqual(db['rules'][r['ruleKey']]['sourceId'],r['sourceId'])
                 self.assertEqual(references[r['sourceId']]['ruleKey'],r['ruleKey'])
             else:
-                self.assertEqual(r['status'],'pending')
-                self.assertIsNone(r["category"])
+                self.assertIn(r['status'],('historical','preliminary','pending'))
+                if r['status']=='pending':self.assertIsNone(r['category'])
+                else:self.assertIn(r['category'],('media','player','developer'))
+                for f in ('checked','sourceId','evidence','quote','voters','method','sourceChecked'):
+                    self.assertIsNone(r.get(f),k)
+                label=db['provisional'].get(k)
+                if label:
+                    self.assertEqual({f:r[f] for f in label},label)
+                else:self.assertNotEqual(r['status'],'historical')
                 self.assertIsNone(r.get("inherited"))
                 self.assertIsNone(r.get("verified"))
                 self.assertTrue(r["reason"])
@@ -107,7 +121,10 @@ class ClassificationTests(unittest.TestCase):
                     n=sum((v['category'] or 'pending')==c for v in rules[g['id']])
                     total+=n
                     self.assertEqual(g[c+'Wins'],n)
-                    self.assertAlmostEqual(g[c+'Share'],100*n/g['wins'],delta=.000051)
+                    denom=sum(x[c+'Wins'] for x in s['games'])
+                    self.assertEqual(s['categoryTotals'][c],denom)
+                    if denom:self.assertAlmostEqual(g[c+'Share'],100*n/denom,delta=.000051)
+                    else:self.assertIsNone(g[c+'Share'])
                     if n:self.assertEqual(g[c+'Rank'],1+sum(x[c+'Wins']>n for x in s['games']))
                     else:self.assertNotIn(c+'Rank',g)
                 self.assertEqual(total,g['wins'])
@@ -118,13 +135,18 @@ class ClassificationTests(unittest.TestCase):
         doc=json.loads((DATA/'index.json').read_bytes())
         progress=doc['audit']
         states=Counter(x['status'] for x in rows.values())
-        self.assertEqual(set(states)-{'verified','inherited','pending'},set())
+        self.assertEqual(set(states)-{'verified','inherited','historical','preliminary','pending'},set())
         self.assertEqual(progress['total'],len(rows))
         self.assertEqual(progress['total'],sum(g['wins'] for s in doc['seasons'] for g in s['games']))
         self.assertEqual(progress['direct'],states['verified'])
         self.assertEqual(progress['inherited'],states['inherited'])
         self.assertEqual(progress['pending'],states['pending'])
-        self.assertEqual(progress['covered'],len(rows)-states['pending'])
+        self.assertEqual(progress['covered'],states['verified']+states['inherited'])
+        for k in ('historical','preliminary'):self.assertEqual(progress[k],states[k])
+        self.assertEqual(progress['classified'],sum(r['category'] is not None for r in rows.values()))
+        self.assertEqual(progress['classified'],len(rows)-states['pending'])
+        self.assertEqual(progress['directPercent'],round(100*states['verified']/len(rows),4))
+        self.assertEqual(progress['classificationPercent'],round(100*progress['classified']/len(rows),4))
         self.assertEqual(progress['percent'],round(100*progress['covered']/len(rows),4))
         self.assertEqual(progress['version'],catalog()['checkpoint']['version'])
 
